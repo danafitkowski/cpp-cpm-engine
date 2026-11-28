@@ -14490,6 +14490,13 @@ console.log('\n=== HR — the hours engine (12-Oct) ===');
     check('LE-29: handed in finished, it keeps its dates though an SS from P would start it Fri 08:00',
         pick(le(r29), ['status', 'actual_start', 'actual_finish', 'actual_from']) ===
         JSON.stringify(['complete', '2025-12-29 08:00', '2025-12-31 17:00', 'as handed']), JSON.stringify(le(r29)));
+    // LF (v2.10.23): a WBS summary row that carries P's code (a file of several
+    // projects) is not read as P, which it is not: it lent its own dates.
+    const r30 = run2([p16, loe('L'), { code: 'P', task_type: 'TT_WBS', duration_days: 0 }],
+        [rel('P', 'X'), rel('P', 'L', 'SS'), rel('L', 'X', 'FF')]);
+    check("LE-30: a WBS summary row with P's code is not read as P: the LOE still starts at P's actual start (Fri 08:00)",
+        pick(le(r30), ['status', 'actual_start', 'actual_from']) === JSON.stringify(['started', '2026-01-02 08:00', 'links']),
+        JSON.stringify(le(r30)));
 }
 
 // ============================================================================
@@ -14561,6 +14568,15 @@ console.log('\n=== Section LF — the level of effort from an XER (v2.10.23) ===
         none.activities.length === 0 && none.relationships.length === 0 &&
         cleared.activities.length === 0 && cleared.relationships.length === 0,
         JSON.stringify([none, cleared]));
+    // A level of effort coded A, as task A is (a file of several projects), linked to B.
+    E.parseXER(project.concat(task, ['%R' + T + ['20', '1', 'A', 'Support coded A', 'TT_LOE', '0', '0', '', '', '7'].join(T)],
+        taskpred, ['%R' + T + ['8', '14', '20', 'PR_FS', '0'].join(T)]).join('\r\n') + '\r\n%E\r\n');
+    const lf9 = E.getLevelOfEffort();
+    check('LF-9: a level of effort whose code another TASK row carries is left out with its links and named in codes_not_unique',
+        JSON.stringify(lf9.codes_not_unique) === '["A"]' && lf9.activities.map((x) => x.code).join() === 'L1,L2' &&
+        JSON.stringify(lf9.relationships.map((r) => [r.from_code, r.to_code])) ===
+        JSON.stringify([['A', 'L1'], ['L1', 'B'], ['L1', 'W'], ['L2', 'L1']]),
+        JSON.stringify(lf9));
     const noProject = E.parseXER(task.concat(taskpred).join('\r\n') + '\r\n%E\r\n');
     check("LF-8: no PROJECT table: project_calendar is ''", noProject.project_calendar === '',
         JSON.stringify(noProject.project_calendar));

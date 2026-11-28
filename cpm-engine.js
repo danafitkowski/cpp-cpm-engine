@@ -149,7 +149,7 @@
 // Node.js crypto module for topology hash (E2). Null in browser; browser fallback uses FNV-1a.
 const _crypto = (typeof require !== 'undefined') ? (() => { try { return require('crypto'); } catch(e) { return null; } })() : null;
 
-const ENGINE_VERSION = '2.10.22';
+const ENGINE_VERSION = '2.10.23';
 
 // v2.9.20 A20-M5 — module-level DOS guards. The XER parser already enforces
 // these for raw-file ingest (see SECTION G). They're hoisted here so callers
@@ -3969,9 +3969,18 @@ function _levelOfEffortPass(activities, relationships, nodes, hours, p) {
         const h = _hoursFloat((calMap[cid || projectCalendar] || {}).hours_per_day);
         return h && h > 0 ? h : 8;
     };
+    // LF (v2.10.23) — each network activity's own row. A level of effort or a
+    // WBS summary is never in the network, though its row may carry a network
+    // activity's code (a file of several projects): read as that activity, it
+    // lent its own dates and calendar.
     const byCode = new Map();
     for (const a of activities || []) {
-        if (a && Object.prototype.hasOwnProperty.call(nodes, String(a.code === null || a.code === undefined ? '' : a.code).trim())) {
+        if (!a) continue;
+        let tt = a.task_type;
+        if (tt === null || tt === undefined) tt = a.taskType;
+        const t = String(tt || '').trim();
+        if (t === 'TT_LOE' || t === 'TT_WBS') continue;
+        if (Object.prototype.hasOwnProperty.call(nodes, String(a.code === null || a.code === undefined ? '' : a.code).trim())) {
             byCode.set(String(a.code).trim(), a);
         }
     }
@@ -10889,23 +10898,37 @@ function getHammocks() { return _MC.hammocks; }
 // link in links_not_followed), its lag in hours as the file gives it and in
 // days as parseXER converts every lag (the successor's day_hr_cnt); a row
 // parseXER drops (a non-finite lag) is not among them. A blank clndr_id stays
-// blank, as on getTasks(): computeCPM reads it as opts.projectCalendar. Fresh
-// objects on every call. No Python paired site: the Python reference reads no
-// XER (its callers build activities from xer_parser's TASK rows).
+// blank, as on getTasks(): computeCPM reads it as opts.projectCalendar.
+// codes_not_unique: a level of effort whose code another TASK row of the file
+// also carries (a file of several projects) is left out, with its links, and
+// its code named here: computeCPM joins on codes, so its links would bind to
+// the other activity (measured: a cycle through the network on 14 of the
+// held-out import files) and it could not be dated (see _levelOfEffortPass).
+// Fresh objects on every call. No Python paired site: the Python reference
+// reads no XER (its callers build activities from xer_parser's TASK rows).
 function getLevelOfEffort() {
-    const activities = Array.from(_MC.levelOfEffort.values()).map((r) => Object.assign(
-        { code: r.code, name: r.name, task_type: 'TT_LOE', clndr_id: r.clndr_id, duration_days: 0 },
-        r.actual_start ? { actual_start: r.actual_start } : {},
-        r.actual_finish ? { actual_finish: r.actual_finish, is_complete: true } : {}));
     const codeOf = _MC.taskCodeById;
+    const count = new Map();
+    for (const id of Object.keys(codeOf)) count.set(codeOf[id], (count.get(codeOf[id]) || 0) + 1);
+    const shared = new Set();
+    const activities = [];
+    for (const r of _MC.levelOfEffort.values()) {
+        if ((count.get(r.code) || 0) > 1) { shared.add(r.code); continue; }
+        activities.push(Object.assign(
+            { code: r.code, name: r.name, task_type: 'TT_LOE', clndr_id: r.clndr_id, duration_days: 0 },
+            r.actual_start ? { actual_start: r.actual_start } : {},
+            r.actual_finish ? { actual_finish: r.actual_finish, is_complete: true } : {}));
+    }
     const relationships = [];
     for (const p of _MC.levelOfEffortLinks) {
         const fc = codeOf[p.predTaskId];
         const tc = codeOf[p.taskId];
         if (fc === undefined || tc === undefined) continue;
+        if ((_MC.levelOfEffort.has(p.predTaskId) && shared.has(fc)) ||
+            (_MC.levelOfEffort.has(p.taskId) && shared.has(tc))) continue;
         relationships.push({ from_code: fc, to_code: tc, type: p.type, lag_days: p.lag, lag_hours: p.lag_hours });
     }
-    return { activities, relationships };
+    return { activities, relationships, codes_not_unique: Array.from(shared).sort() };
 }
 // D7 — calendars decoded from the last parseXER (see decodeClndrData);
 // directly usable as computeCPM's opts.calMap. null before any parse.

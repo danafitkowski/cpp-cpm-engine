@@ -157,7 +157,7 @@ def _round_half_up_to(x, decimals=0):
 # full: since v2.10.1 the completed-activity branch also emits ff_signed and
 # ff_signed_working_days (0), as the JS engine does, so the harness skips no
 # free-float comparison.
-ENGINE_VERSION = '2.10.22'
+ENGINE_VERSION = '2.10.23'
 
 
 # =============================================================================
@@ -2522,9 +2522,19 @@ def _level_of_effort_pass(activities, relationships, nodes, hours, *, data_date,
         h = _hours_float(((cal_map or {}).get(cid or project_calendar) or {}).get('hours_per_day'))
         return h if h and h > 0 else 8.0
 
+    # LF (v2.10.23) - each network activity's own row. A level of effort or a WBS summary is never in the network,
+    # though its row may carry a network activity's code (a file of several projects): read as that activity, it lent
+    # its own dates and calendar.
     by_code = {}
     for a in activities or []:
-        if a and str(a.get('code') or '').strip() in nodes:
+        if not a:
+            continue
+        tt = a.get('task_type')
+        if tt is None:
+            tt = a.get('taskType')
+        if str(tt or '').strip() in ('TT_LOE', 'TT_WBS'):
+            continue
+        if str(a.get('code') or '').strip() in nodes:
             by_code[str(a.get('code')).strip()] = a
 
     def ends(code):
