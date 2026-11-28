@@ -14492,6 +14492,81 @@ console.log('\n=== HR — the hours engine (12-Oct) ===');
         JSON.stringify(['complete', '2025-12-29 08:00', '2025-12-31 17:00', 'as handed']), JSON.stringify(le(r29)));
 }
 
+// ============================================================================
+// LF (v2.10.23) — parseXER keeps the level of effort it leaves out of the
+// network, and getLevelOfEffort() hands it back in computeCPM's input shape.
+// ============================================================================
+console.log('\n=== Section LF — the level of effort from an XER (v2.10.23) ===');
+{
+    const T = '\t';
+    const project = ['%T' + T + 'PROJECT', '%F' + T + ['proj_id', 'clndr_id', 'last_recalc_date', 'plan_start_date'].join(T),
+        '%R' + T + ['1', '7', '2026-01-05 08:00', '2026-01-05 08:00'].join(T)];
+    const task = ['%T' + T + 'TASK', '%F' + T + ['task_id', 'proj_id', 'task_code', 'task_name', 'task_type',
+        'target_drtn_hr_cnt', 'remain_drtn_hr_cnt', 'act_start_date', 'act_end_date', 'clndr_id'].join(T)].concat([
+        ['10', '1', 'A', 'Work A', 'TT_Task', '16', '16', '', '', '7'],
+        ['11', '1', 'L1', 'Support', 'TT_LOE', '0', '0', '2026-01-02 08:00', '', ''],
+        ['12', '1', 'W', 'Summary', 'TT_WBS', '0', '0', '', '', '7'],
+        ['13', '1', 'L2', 'Done support', 'TT_LOE', '0', '0', '2025-12-29 08:00', '2025-12-31 17:00', '7'],
+        ['14', '1', 'B', 'Work B', 'TT_Task', '8', '8', '', '', '7'],
+    ].map((r) => '%R' + T + r.join(T)));
+    const taskpred = ['%T' + T + 'TASKPRED', '%F' + T + ['task_pred_id', 'task_id', 'pred_task_id', 'pred_type',
+        'lag_hr_cnt'].join(T)].concat([
+        ['1', '14', '10', 'PR_FS', '0'],     // A -> B, in the network
+        ['2', '11', '10', 'PR_SS', '4'],     // A -> L1 SS +4 h
+        ['3', '14', '11', 'PR_FF', ''],      // L1 -> B FF, a blank lag (zero)
+        ['4', '12', '11', 'PR_FS', '0'],     // L1 -> W, a WBS summary
+        ['5', '13', '99', 'PR_FS', '0'],     // 99 -> L2: no TASK row 99
+        ['6', '13', '10', 'PR_FS', 'abc'],   // A -> L2, a non-finite lag: dropped by parseXER
+        ['7', '11', '13', 'PR_FS', '0'],     // L2 -> L1, level of effort to level of effort
+    ].map((r) => '%R' + T + r.join(T)));
+    const xer = project.concat(task, taskpred).join('\r\n') + '\r\n%E\r\n';
+    E.resetMC();
+    const p = E.parseXER(xer);
+    const lf = E.getLevelOfEffort();
+    check('LF-1: parseXER counts the 2 level of effort, reads the project calendar (7) and keeps them out of getTasks()',
+        p.level_of_effort_count === 2 && p.project_calendar === '7' && p.taskCount === 2 &&
+        JSON.stringify(Object.values(E.getTasks()).map((t) => t.code).sort()) === '["A","B"]',
+        JSON.stringify([p.level_of_effort_count, p.project_calendar, p.taskCount]));
+    check('LF-2: each in TASK row order, with its calendar (a blank one stays blank) and the actual dates it is handed',
+        JSON.stringify(lf.activities) === JSON.stringify([
+            { code: 'L1', name: 'Support', task_type: 'TT_LOE', clndr_id: '', duration_days: 0, actual_start: '2026-01-02 08:00' },
+            { code: 'L2', name: 'Done support', task_type: 'TT_LOE', clndr_id: '7', duration_days: 0,
+                actual_start: '2025-12-29 08:00', actual_finish: '2025-12-31 17:00', is_complete: true }]),
+        JSON.stringify(lf.activities));
+    check('LF-3: every link with a level of effort at either end, in file order; not the one to a task the file lacks, nor the non-finite lag',
+        JSON.stringify(lf.relationships.map((r) => [r.from_code, r.to_code, r.type, r.lag_hours])) === JSON.stringify([
+            ['A', 'L1', 'SS', 4], ['L1', 'B', 'FF', 0], ['L1', 'W', 'FS', 0], ['L2', 'L1', 'FS', 0]]),
+        JSON.stringify(lf.relationships));
+    check('LF-4: the lag in days as parseXER converts every lag (no CALENDAR table: 8 h a day), and the network links unchanged',
+        lf.relationships[0].lag_days === 0.5 && p.relCount === 1 && E.getRelationships().length === 1 &&
+        E.getRelationships()[0].predTaskId === '10' && E.getRelationships()[0].taskId === '14',
+        JSON.stringify([lf.relationships[0].lag_days, p.relCount, E.getRelationships()]));
+    lf.activities[0].code = 'changed';
+    lf.relationships.length = 0;
+    const again = E.getLevelOfEffort();
+    check('LF-5: fresh objects on every call',
+        again.activities[0].code === 'L1' && again.relationships.length === 4,
+        JSON.stringify([again.activities[0].code, again.relationships.length]));
+    const reversed = E.parseXER(project.concat(taskpred, task).join('\r\n') + '\r\n%E\r\n');
+    const lfR = E.getLevelOfEffort();
+    check('LF-6: the same with TASKPRED before TASK in the file',
+        reversed.level_of_effort_count === 2 && JSON.stringify(lfR) === JSON.stringify(again),
+        JSON.stringify(lfR));
+    E.parseXER(project.concat(task.filter((l) => l.indexOf('TT_LOE') < 0), taskpred).join('\r\n') + '\r\n%E\r\n');
+    const none = E.getLevelOfEffort();
+    E.parseXER(xer);
+    E.resetMC();
+    const cleared = E.getLevelOfEffort();
+    check('LF-7: a later file without a level of effort carries none over, and resetMC clears them',
+        none.activities.length === 0 && none.relationships.length === 0 &&
+        cleared.activities.length === 0 && cleared.relationships.length === 0,
+        JSON.stringify([none, cleared]));
+    const noProject = E.parseXER(task.concat(taskpred).join('\r\n') + '\r\n%E\r\n');
+    check("LF-8: no PROJECT table: project_calendar is ''", noProject.project_calendar === '',
+        JSON.stringify(noProject.project_calendar));
+    E.resetMC();
+}
+
 console.log('\n========================================');
 console.log('  ' + pass + ' passed, ' + fail + ' failed');
 console.log('========================================\n');

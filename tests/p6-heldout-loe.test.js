@@ -6,8 +6,10 @@
 //
 // The held-out scorer keeps a level of effort out of scope: the engine leaves it out of its network, and parseXER
 // leaves it out of getTasks(). Here the engine is run as score_held_out.js runs it, on the same text (P6's import
-// laid over the frozen case file), with each TT_LOE row of the case's TASK table handed to computeCPM as an activity
-// (code, calendar, actual dates) and each TASKPRED row that touches one as a relationship; the dates come back in
+// laid over the frozen case file), with the level of effort parseXER keeps for getLevelOfEffort() (v2.10.23: each
+// TT_LOE row as an activity with its code, calendar and actual dates, and each TASKPRED row that touches one as a
+// relationship) handed to computeCPM with the rest, from the data date and project calendar parseXER reads. Until
+// v2.10.23 this test read those rows from the TASK, TASKPRED and PROJECT tables itself. The dates come back in
 // result.level_of_effort. Each level of effort is handed the actual dates its case file gives it. At the F9 P6 sets
 // a level of effort's actual dates itself, from the progress of the work it is linked to (a generated case writes
 // some as not started that P6 starts, and some it finishes); since v2.10.22 the engine does the same, and its actual
@@ -25,23 +27,6 @@ const HO = path.join(__dirname, '..', 'validation', 'held-out');
 const { overlay } = require(path.join(HO, 'p6_imported_overlay.js'));
 const ACTUALS = JSON.parse(fs.readFileSync(path.join(HO, 'loe-actuals.json'), 'utf8')).loe;
 
-function table(text, name) {
-    const out = [];
-    let on = false, fields = null;
-    for (const l of text.split('\r\n')) {
-        const p = l.split('\t');
-        if (p[0] === '%T') { on = p[1] === name; continue; }
-        if (!on) continue;
-        if (p[0] === '%F') fields = p.slice(1);
-        else if (p[0] === '%R') {
-            const o = {};
-            fields.forEach((f, i) => { o[f] = p[i + 1] || ''; });
-            out.push(o);
-        }
-    }
-    return out;
-}
-
 function csv(file) {
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
     const h = lines[0].split(',');
@@ -53,9 +38,7 @@ function run(text, caseName) {
     const p = E.parseXER(text);
     const t = E.getTasks();
     const calMap = E.getCalMap();
-    const proj = table(text, 'PROJECT')[0] || {};
     const so = p.sched_options || {};
-    // score_held_out.js's runEngine
     const acts = Object.values(t).map((k) => Object.assign({
         code: k.code, duration_days: k.is_complete ? 0 : k.remaining, clndr_id: k.clndr_id,
         task_type: k.task_type, expected_finish: k.expected_finish, constraint: k.constraint,
@@ -70,26 +53,10 @@ function run(text, caseName) {
     const rels = E.getRelationships().filter((r) => t[r.predTaskId] && t[r.taskId]).map((r) => ({
         from_code: t[r.predTaskId].code, to_code: t[r.taskId].code, type: r.type, lag_days: r.lag,
         lag_hours: r.lag_hours }));
-    // the level of effort, from the case's own tables
-    const rows = table(text, 'TASK');
-    const codeOf = {};
-    for (const r of rows) codeOf[r.task_id] = r.task_code;
-    const loe = rows.filter((r) => r.task_type === 'TT_LOE');
-    const ids = new Set(loe.map((r) => r.task_id));
-    for (const r of loe) {
-        const aS = r.act_start_date;
-        const aF = r.act_end_date;
-        acts.push(Object.assign({ code: r.task_code, task_type: 'TT_LOE', clndr_id: r.clndr_id || proj.clndr_id,
-            duration_days: 0 }, aS ? { actual_start: aS } : {}, aF ? { actual_finish: aF, is_complete: true } : {}));
-    }
-    for (const r of table(text, 'TASKPRED')) {
-        if (!ids.has(r.task_id) && !ids.has(r.pred_task_id)) continue;
-        const h = Number(r.lag_hr_cnt || 0);
-        rels.push({ from_code: codeOf[r.pred_task_id], to_code: codeOf[r.task_id], type: r.pred_type,
-            lag_hours: h, lag_days: h / 8 });
-    }
-    const res = E.computeCPM(acts, rels, {
-        dataDate: proj.last_recalc_date, calMap, projectCalendar: proj.clndr_id,
+    // LF (v2.10.23): the level of effort and its links, as parseXER keeps them.
+    const lf = E.getLevelOfEffort();
+    const res = E.computeCPM(acts.concat(lf.activities), rels.concat(lf.relationships), {
+        dataDate: p.data_date, calMap, projectCalendar: p.project_calendar,
         scheduleMode: String(so.sched_progress_override || '').trim() === 'Y' ? 'progress_override' : 'retained_logic',
         ssLagFrom: String(so.sched_lag_early_start_flag || 'Y').trim() || 'Y',
         floatType: p.sched_float_type || 'FT_FF', relationshipLagCalendar: p.sched_calendar_on_relationship_lag,
@@ -97,7 +64,7 @@ function run(text, caseName) {
         useExternalDates: p.use_external_dates, openCritical: p.open_critical,
         multipleFloatPaths: p.multiple_float_paths, floatPathEnd: p.float_path_end,
     });
-    return { L: (res.level_of_effort && res.level_of_effort.activities) || {}, loe };
+    return { L: (res.level_of_effort && res.level_of_effort.activities) || {}, loe: lf.activities };
 }
 
 let total = 0, ok = 0, sets = 0, actTotal = 0, actOk = 0;
@@ -118,19 +85,19 @@ for (let n = 1; n <= 99; n++) {
         const { L, loe } = run(text, c.case);
         for (const r of loe) {
             // the status and actual dates P6 gave it at the F9, every level of effort
-            const pa = ACTUALS[c.case + ' ' + r.task_code];
+            const pa = ACTUALS[c.case + ' ' + r.code];
             if (pa) {
-                const a = L[r.task_code] || {};
+                const a = L[r.code] || {};
                 const got = [STATUS[a.status] || '', d16(a.actual_start), d16(a.actual_finish)];
                 const want = [pa.status, d16(pa.act_start), d16(pa.act_end)];
                 actTotal++;
                 if (got.every((g, i) => g === want[i])) actOk++;
-                else fails.push(c.case + ' ' + r.task_code + ' actual dates: P6 ' + JSON.stringify(want) + ', engine ' +
+                else fails.push(c.case + ' ' + r.code + ' actual dates: P6 ' + JSON.stringify(want) + ', engine ' +
                     JSON.stringify(got));
             }
-            const w = p6[c.case + ' ' + r.task_code];
+            const w = p6[c.case + ' ' + r.code];
             if (!w) continue; // finished, or not read back
-            const a = L[r.task_code] || {};
+            const a = L[r.code] || {};
             const got = [a.early_start_dt || '', a.early_finish_dt || '', a.late_start_dt || '', a.late_finish_dt || ''];
             const want = [w.early_start, w.early_finish, w.late_start, w.late_finish];
             const tfOk = a.tf_hours !== null && a.tf_hours !== undefined &&
@@ -138,7 +105,7 @@ for (let n = 1; n <= 99; n++) {
             total++;
             setRows++;
             if (got.every((g, i) => g === want[i]) && tfOk) ok++;
-            else fails.push(c.case + ' ' + r.task_code + ': P6 ' + JSON.stringify([...want, w.total_float_hr]) +
+            else fails.push(c.case + ' ' + r.code + ': P6 ' + JSON.stringify([...want, w.total_float_hr]) +
                 ', engine ' + JSON.stringify([...got, a.tf_hours]));
         }
     }

@@ -3925,7 +3925,8 @@ function _hrWorkingDays(minutes, hpd) {
 // level of effort or a WBS summary, the type has no measured rule (an SF, or an
 // SS from the level of effort), or the other end carries no date. A level of
 // effort whose code another activity also carries is not dated, and a WARN
-// names it. Python paired site: cpm._level_of_effort_pass.
+// names it. From an XER, getLevelOfEffort() (LF, v2.10.23) hands back the rows
+// and links parseXER leaves out. Python paired site: cpm._level_of_effort_pass.
 function _levelOfEffortPass(activities, relationships, nodes, hours, p) {
     const loe = new Map();
     const seen = new Map();
@@ -8713,6 +8714,14 @@ const _MC = {
     // They are resolved in runCPM's Pass-2 after the normal pass finishes.
     // See SECTION D, _resolveHammocks() for the resolution semantics.
     hammocks: {},     // { hammockId: { id, code, name, task_type, preds, succs, ... } }
+    // LF (v2.10.23) — each TT_LOE row parseXER leaves out of the network, in
+    // TASK row order (task_id -> its code, name, calendar and actual dates),
+    // and each TASKPRED row with a level of effort at either end, for
+    // getLevelOfEffort(). taskCodeById maps every TASK row's task_id to its
+    // code, so a link from a level of effort to a WBS summary is still named.
+    levelOfEffort: new Map(),
+    levelOfEffortLinks: [],
+    taskCodeById: {},
     // v2.9.12 T1.5 — parseXER-stage alerts. Previously TT_LOE / TT_WBS /
     // completed-activity drops + silently-dropped dangling relationships
     // were not surfaced through runCPM().alerts (only through the parseXER
@@ -8784,6 +8793,10 @@ function parseXER(content) {
     _MC.hammocks = {};
     _MC.parseAlerts = [];
     _MC.taskIdsOrdered = [];
+    // LF (v2.10.23) — see the _MC fields; reset per parse, as tasks are.
+    _MC.levelOfEffort = new Map();
+    _MC.levelOfEffortLinks = [];
+    _MC.taskCodeById = {};
     // v2.9.42 — cross-file state leak. calendarHoursPerDay and taskClndrId were
     // reset only by the separate resetMC(); parseXER left them populated. Every
     // forensic workflow parses two or three XERs in one process (baseline,
@@ -8986,6 +8999,8 @@ function parseXER(content) {
                 // v2.9.18 A8-HIGH — capture task's calendar so TASKPRED lag
                 // conversion can use the SUCCESSOR's day_hr_cnt (per P6 spec).
                 if (row.clndr_id) _MC.taskClndrId[taskId] = row.clndr_id;
+                // LF (v2.10.23) — for getLevelOfEffort's links, a WBS summary included.
+                _MC.taskCodeById[taskId] = row.task_code || taskId;
                 // Look up this task's day_hr_cnt for the duration conversion.
                 // Falls back to 8 if the calendar wasn't in the CALENDAR table.
                 const _dhpd = (row.clndr_id && _MC.calendarHoursPerDay[row.clndr_id])
@@ -9047,6 +9062,15 @@ function parseXER(content) {
                 if (_taskType === 'TT_LOE') {
                     droppedActivities.push({ task_code: row.task_code || taskId, task_type: _taskType, reason: 'level-of-effort' });
                     _leftOutIds.add(taskId);
+                    // LF (v2.10.23) — kept for getLevelOfEffort(): out of the
+                    // network still, and dated by computeCPM when handed in.
+                    _MC.levelOfEffort.set(taskId, {
+                        code: row.task_code || taskId,
+                        name: row.task_name || (row.task_code || taskId),
+                        clndr_id: row.clndr_id || '',
+                        actual_start: (row.act_start_date || '').trim(),
+                        actual_finish: (row.act_end_date || '').trim(),
+                    });
                     _MC.parseAlerts.push({
                         severity: 'INFO',
                         context: 'task-dropped',
@@ -9418,6 +9442,11 @@ function parseXER(content) {
     const validPreds = [];
     const hammockRels = []; // for transparency / debugging
     for (const pred of _MC.predecessors) {
+        // LF (v2.10.23) — a link with a level of effort at either end, for
+        // getLevelOfEffort(); it still leaves the network below, as before.
+        if (_MC.levelOfEffort.has(pred.predTaskId) || _MC.levelOfEffort.has(pred.taskId)) {
+            _MC.levelOfEffortLinks.push(pred);
+        }
         const fromTask = _MC.tasks[pred.predTaskId];
         const toTask = _MC.tasks[pred.taskId];
         const fromHam = _MC.hammocks[pred.predTaskId];
@@ -9625,6 +9654,13 @@ function parseXER(content) {
         data_date: _p6DataDate(_projectRow).date,
         data_date_source: _p6DataDate(_projectRow).source,
         hammock_count: Object.keys(_MC.hammocks).length,
+        // LF (v2.10.23) — the level of effort left out of the network, which
+        // getLevelOfEffort() hands back, and the project calendar to hand
+        // computeCPM as opts.projectCalendar (the calendar of an activity whose
+        // clndr_id is blank): PROJECT.clndr_id of the first PROJECT row, as for
+        // plan_end_date; '' when the file has none.
+        level_of_effort_count: _MC.levelOfEffort.size,
+        project_calendar: _projectRow ? String(_projectRow.clndr_id || '').trim() : '',
         // v2.9.12 T1.5 — expose parse-time alerts so callers that don't go
         // through runCPM can still see what was dropped.
         parse_alerts: _MC.parseAlerts.slice(),
@@ -10838,6 +10874,39 @@ function _resolveHammocks(projectFinish, log, alerts, projectStart) {
 function getTasks() { return _MC.tasks; }
 function getRelationships() { return _MC.predecessors; }
 function getHammocks() { return _MC.hammocks; }
+// LF (v2.10.23) — the level of effort the last parseXER left out of the
+// network, in computeCPM's input shape, to add to what a caller builds from
+// getTasks() and getRelationships():
+//   const lf = getLevelOfEffort();
+//   computeCPM(acts.concat(lf.activities), rels.concat(lf.relationships),
+//              Object.assign(opts, { projectCalendar: p.project_calendar }))
+// computeCPM keeps them out of the network as well and dates them after the
+// hours pass (result.level_of_effort; see _levelOfEffortPass). activities: one
+// per TT_LOE row, in TASK row order, with the actual dates the file hands in as
+// P6 writes them (time included). relationships: every TASKPRED row with a
+// level of effort at either end whose other end is a TASK row of the file (a
+// WBS summary or another level of effort included: computeCPM names such a
+// link in links_not_followed), its lag in hours as the file gives it and in
+// days as parseXER converts every lag (the successor's day_hr_cnt); a row
+// parseXER drops (a non-finite lag) is not among them. A blank clndr_id stays
+// blank, as on getTasks(): computeCPM reads it as opts.projectCalendar. Fresh
+// objects on every call. No Python paired site: the Python reference reads no
+// XER (its callers build activities from xer_parser's TASK rows).
+function getLevelOfEffort() {
+    const activities = Array.from(_MC.levelOfEffort.values()).map((r) => Object.assign(
+        { code: r.code, name: r.name, task_type: 'TT_LOE', clndr_id: r.clndr_id, duration_days: 0 },
+        r.actual_start ? { actual_start: r.actual_start } : {},
+        r.actual_finish ? { actual_finish: r.actual_finish, is_complete: true } : {}));
+    const codeOf = _MC.taskCodeById;
+    const relationships = [];
+    for (const p of _MC.levelOfEffortLinks) {
+        const fc = codeOf[p.predTaskId];
+        const tc = codeOf[p.taskId];
+        if (fc === undefined || tc === undefined) continue;
+        relationships.push({ from_code: fc, to_code: tc, type: p.type, lag_days: p.lag, lag_hours: p.lag_hours });
+    }
+    return { activities, relationships };
+}
 // D7 — calendars decoded from the last parseXER (see decodeClndrData);
 // directly usable as computeCPM's opts.calMap. null before any parse.
 function getCalMap() { return _MC.calMap; }
@@ -10845,6 +10914,9 @@ function resetMC() {
     _MC.tasks = {};
     _MC.predecessors = [];
     _MC.hammocks = {};
+    _MC.levelOfEffort = new Map();
+    _MC.levelOfEffortLinks = [];
+    _MC.taskCodeById = {};
     // v2.9.12 T1.5 — clear parseAlerts on reset so a follow-on parse+run
     // doesn't see stale alerts from the previous file.
     _MC.parseAlerts = [];
@@ -15701,6 +15773,8 @@ const _api = {
     computeCPM,
     // Section D
     parseXER, runCPM, getTasks, getRelationships, getHammocks, resetMC,
+    // LF (v2.10.23) — the level of effort parseXER leaves out of the network
+    getLevelOfEffort,
     // D7 — clndr_data decode + parsed day-level calendars
     decodeClndrData, getCalMap,
     // Section F
