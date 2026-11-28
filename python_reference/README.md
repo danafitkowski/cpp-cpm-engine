@@ -200,15 +200,17 @@ have been applied:
 ## SHA-256 Pin
 
 ```
-cpm.py          SHA-256:  e24ba72c76074c3b10885f67f2889c5c32cbf58cf86c443d5f2ac9c7d7eabb03
+cpm.py          SHA-256:  1ae96035990a08edc55ede5ecc387ed817d814065478d811e7c4e35f4dd692a0
 cpm_minutes.py  SHA-256:  7e0619baa016225adaccd88c25b7e3b7df1ed12e862cf7b3d176249e303af03d
 cpm_hours.py    SHA-256:  05f43718388bc51b7c906bde4c0119c9d57131639c1afa3022a3eadc3624e605
 
 (v2.10.23, 2026-11-28 - cpm.py bumped from 7d16dbae... (v2.10.22):
-ENGINE_VERSION reads 2.10.23, nothing else. The release adds the JS
-engine's getLevelOfEffort() (parseXER keeps the level of effort it
-leaves out of the network); the Python reference reads no XER, so it has
-no paired site. cpm_hours.py and cpm_minutes.py unchanged.)
+ENGINE_VERSION reads 2.10.23, and _level_of_effort_pass reads a network
+activity from its own row: by_code skips a level of effort or WBS summary
+row that carries a network activity's code (a file of several projects),
+paired with the JS engine's byCode. The release also adds the JS engine's
+getLevelOfEffort(); the Python reference reads no XER, so that has no
+paired site. cpm_hours.py and cpm_minutes.py unchanged.)
 
 (v2.10.22, 2026-11-28 - cpm.py bumped from ffc54530... (v2.10.21): the
 actual dates P6 sets on a level of effort at the F9 (f9_actuals, in
@@ -992,8 +994,8 @@ Expected output (Node 18+, Python 3.8+):
 
 ```
 Python reference: <repo>/python_reference/cpm.py
-  bytes: 361478
-  sha-256:  e24ba72c76074c3b10885f67f2889c5c32cbf58cf86c443d5f2ac9c7d7eabb03
+  bytes: 361947
+  sha-256:  1ae96035990a08edc55ede5ecc387ed817d814065478d811e7c4e35f4dd692a0
 --- F1 -- A->B->C linear, no cal ---
   PASS  project_finish_num
   PASS  project_finish
