@@ -152,6 +152,41 @@ No audit item changed status. v2.9.52 changes the scheduling arithmetic in two p
 
 Item 6 stands: the probe projects are fitted to the rules they measured, so they are not the held-out capture either.
 
+## Status at v2.10.23 (reviewed 2026-11-29)
+
+v2.10.23 hands back the level of effort `parseXER` leaves out of the network (`getLevelOfEffort()`), dates a level of
+effort through the links P6 probe rounds 5 and 6 measured (an SS or SF out of it, an SF into it, a link between two
+of them), finishes one nothing follows at the data date as P6 does, and reads a network activity from its own row.
+Class A under PROCEDURE.md §12.1 for the level of effort only; no network activity moves.
+- The 44 probe projects: before the change 9 of 20 and 13 of 24 matched P6, after it 20 of 20 and 24 of 24 on every
+  activity (a fit to them). No network activity differed in any probe.
+- Census of 1,789 exports against v2.10.22, the level of effort not handed in: every field of all 344,150
+  unfinished activities identical.
+- The same exports with and without `getLevelOfEffort()`'s rows handed in (`successors_left_out` handed on): every
+  field of all 344,150 unfinished network activities identical; 639 of 639 level of effort dated.
+- Held-out sets H8 to H30 (`tests/p6-heldout-loe.test.js`, now through `getLevelOfEffort()`): 278 of 278 on status
+  and actual dates, 271 of 271 unfinished on all five fields, as v2.10.22.
+- The skills' corrected update on the P6 database: 887 of 892 on all five fields, as v2.10.22 on the
+  projects it held then; 37 of 37 in the probe projects it now holds as well.
+- The unit suite grew from 1,595 to 1,611 (LF-1 to LF-9, LE-30, LE-31 to LE-36); crossval stays at 233 fixtures
+  and 22189 of 22189.
+- Coverage on the v2.10.23 bytes: 94.44% statements / 83.11% branches / 96.98% functions.
+- Held-out sets H1 to H30, re-scored in diagnosis mode: 8,850 of 8,850 rows, as on v2.10.22.
+- **CLOSED:** `parseXER` and `getTasks()` leave a level of effort out, so it is dated only when a caller hands the
+  rows in (v2.10.22's second OPEN): `getLevelOfEffort()` hands them back.
+- **CLOSED:** a level of effort linked SF, or SS from itself, is not dated through that link (v2.10.22's third
+  OPEN): P6 probe round 5 measured them, and both engines follow them.
+- **CLOSED:** P6 progressed a level of effort nothing had progressed (probe round 5, LPN1 and LPL3): round 6 found
+  the rule, and both engines follow it.
+- **OPEN:** a level of effort handed to `computeCPM` still raises the `task-dropped` ALERT and each of its links a
+  `dangling-rel` ALERT (v2.9.42), though `computeCPM` dates it from those links; both are fatal under forensic strict
+  mode unless overridden.
+- **OPEN:** a level of effort handed in finished keeps the dates it is handed; whether P6 revisits one it finished at an
+  earlier F9 is not measured on any input file.
+- **OPEN:** not measured on any probe: an SS or SF out of a level of effort to work already started, an SF into it
+  from work already started, a link from another level of effort under way, a level of effort with no successor
+  dated only by another one, and a data date at midnight.
+
 ## Status at v2.10.22 (reviewed 2026-11-28)
 
 v2.10.22 gives a level of effort the status and actual dates P6 sets on it at the F9. Class A under PROCEDURE.md §12.1
@@ -579,4 +614,4 @@ Item 6 stands: the probe projects are fitted to the rule they measured, so they 
 
 ## Document version
 
-Aligned to `cpm-engine` v2.10.22. Update on every release that closes or opens an audit item.
+Aligned to `cpm-engine` v2.10.23. Update on every release that closes or opens an audit item.

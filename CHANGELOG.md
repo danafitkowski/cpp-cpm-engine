@@ -12,6 +12,77 @@ A stray bridge tag `temp-deploy-bridge-2026-05-11` (unrelated to any CHANGELOG e
 
 ---
 
+## v2.10.23 - 2026-11-29 - The level of effort from an XER, and the links P6 measured on it
+
+**Computed values move (Class A) for the level of effort only: engine math changed in the level of effort pass, and no
+network activity's value moves in any run.** A
+level of effort now follows the links P6 probe rounds 5 and 6 measured (an SS or SF out of it, an SF into it, a link
+between two of them), one with no successor is finished at the data date as P6 finishes it, and one linked to a
+network activity whose code a level of effort or WBS summary row also carries is read from that activity's own row.
+Until now `parseXER` also left every level of effort (`TT_LOE`) out of `getTasks()` and every link that touches one
+out of `getRelationships()`, so a caller running from an XER had to read the TASK and TASKPRED tables itself to have
+`result.level_of_effort` dated.
+
+- **`getLevelOfEffort()`** (new). `parseXER` still leaves the level of effort out of the network, and now also keeps
+  it: `getLevelOfEffort()` returns `{activities, relationships, codes_not_unique}` in `computeCPM`'s input shape, to
+  add to what a caller builds from `getTasks()` and `getRelationships()`. One activity per `TT_LOE` row, in TASK row
+  order, with its calendar and the actual dates the file hands in as P6 writes them; every TASKPRED row with a level
+  of effort at either end whose other end is a TASK row of the file, its lag in hours as the file gives it and in
+  days as `parseXER` converts every lag. A level of effort whose code another TASK row also carries is left out with
+  its links and named in `codes_not_unique`: `computeCPM` joins on codes, so its links bound to the other activity
+  (on 14 of the held-out import files, each several projects in one file, a cycle through the network).
+- **`parseXER`** also returns `level_of_effort_count` and `project_calendar` (the first PROJECT row's `clndr_id`, for
+  `opts.projectCalendar`: the calendar of an activity whose `clndr_id` is blank). Every other field it returns, and
+  everything `getTasks()`, `getRelationships()`, `getHammocks()` and `getCalMap()` return, is unchanged: on all 735
+  XER files in this repository v2.10.22 and v2.10.23 return the same.
+- **The links of a level of effort P6 dates it through** (both engines, `_levelOfEffortPass` and the Python
+  reference's `_level_of_effort_pass`, paired), as 20 synthetic P6 probe projects measured them (P6 Professional
+  23.12.1, 28-Nov-2026):
+  - an SS link out of a level of effort bounds its start by the successor's start, lag walked back, and its late
+    start by the successor's late start; with no predecessor the successor sets the start, not the data date. An
+    SF out of it does the same from the successor's finish and late finish;
+  - an SF link into it bounds its finish by the predecessor's start, lag walked on, and its late finish by the
+    predecessor's late start;
+  - a link between two levels of effort is followed in the order P6 dates them: the one before lends its early
+    dates to the start and finish of the one after, and the one after lends its late dates to the late finish and
+    late start of the one before; the one before lends nothing to the late start of the one after. Row order does
+    not matter. Links in a loop of levels of effort, and links to a WBS summary, are named in `links_not_followed`.
+- **A level of effort nothing follows** (both engines), as 24 further probes measured it (29-Nov-2026): with no
+  successor link of any kind (to network work, another level of effort or a WBS summary, finished or not) and its
+  finish on its links to network work by the data date, compared as instants, P6 finishes it at the F9: actual
+  finish the data date, actual start from its links or as handed, else the data date (`actual_from: 'no
+  successor'`). A later finish, or a start the calendar moves past the data date (a Friday 17:00 data date: Monday's
+  opening), leaves it as its links put it. P6 decides this before it reads links from other levels of effort: one
+  whose finish another level of effort then carries past the data date stays under way, its late start at the data
+  date and no late finish stored (probe LPL3).
+- **The level of effort pass reads a network activity from its own row** (both engines: `byCode` in
+  `_levelOfEffortPass`, `by_code` in the Python reference's `_level_of_effort_pass`). A level of effort or WBS
+  summary row that carries a network activity's code was read as that activity, so a level of effort linked to it
+  took the summary row's dates and calendar (LE-30: its own blank dates, and the link was not followed).
+
+**How it was measured.** The 44 probe projects, imported into P6 once and each scheduled alone with F9: before the
+change, the engine matched 9 of the first 20 and 13 of the other 24, and differed only ever on the level of effort
+(no network activity differed in any probe); after it, 20 of 20 and 24 of 24 on every activity. Those
+rules were read off the probes, so that is a fit, not a blind prediction. `tests/p6-heldout-loe.test.js` now runs
+through `getLevelOfEffort()` and `parseXER`'s own data date and project calendar, reading no table itself: all 278
+level of effort of the held-out sets H8 to H30 take the status and actual dates P6 gave them and all 271 unfinished
+match P6 on all five fields, as in v2.10.22. No held-out level of effort carries the shapes above. On the same 1,789 exports, each run twice on these bytes, without the level of effort and with `getLevelOfEffort()`'s rows and links added (`successors_left_out` handed on, as the held-out scorer hands it): every field of all 344,150 unfinished network activities, the critical codes and the project finish are identical, in the 362 files that carry a level of effort too; of the 639 level of effort handed in, 639 are dated. Handed on without `successors_left_out`, the links themselves tell `computeCPM` that work they leave is not open-ended (OC, v2.10.11), so the late dates and float of such work can differ from a run that hands neither (42 activities in 23 files). On the same exports, no record of the 639 level of effort differs from the engine before the probe rounds' rules: none of them carries the shapes those rules date (run on the 44 probe projects, the same comparison flags 36 of their 51 level of effort).
+
+**What did not move.** Census of every distinct XER on the measuring machine (1,807 files, frozen for the run; 1,789 schedule, the 18 others are unreadable on both versions alike) through `parseXER` and `computeCPM` as before, the level of effort not handed in: every field of all 344,150 unfinished activities identical to v2.10.22, `driving_predecessor` and the alerts included. Through the skills' corrected update (their Python engine, every option the file sets, at its data date) on the private P6 database: 924 of 929 unfinished level of effort on all five fields, the same 887 of 892 as v2.10.22 on the projects it held then, and 37 of 37 in the probe projects it now holds as well. H1 to H30 re-scored on these bytes in diagnosis mode (not a new held-out
+score): 8,850 of 8,850, as v2.10.22, none moved. Cross-validation: 233 fixtures, 22189 of 22189. JS unit 1,611
+(1,595 before; LF-1 to LF-9, LE-30 and LE-31 to LE-36; LE-9 and LE-13 now follow the links they named). Coverage
+94.44% statements / 83.11% branches / 96.98% functions (94.28 / 82.90 / 96.92 before).
+
+**Not claimed.** A level of effort handed to `computeCPM` still raises the `task-dropped` ALERT and each of its links
+a `dangling-rel` ALERT, as since v2.9.42, though since v2.10.21 `computeCPM` dates it from those links; both are fatal
+under forensic strict mode unless overridden, so a strict run that hands the level of effort in records an override.
+One handed in finished keeps its dates. Not measured on any probe: an SS or SF out of a level of effort to work
+already started, an SF into it from work already started, a link from another level of effort that is under way, a
+level of effort with no successor whose start or finish comes only from another level of effort, and a data date at
+midnight (by the rule as measured, the start moves to the next opening, after the data date, so it is not finished).
+
+---
+
 ## v2.10.22 - 2026-11-28 - A level of effort takes the actual dates P6 sets on it
 
 **Computed values move (Class A) for the level of effort only: engine math changed in one place, the status and

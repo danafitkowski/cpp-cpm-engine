@@ -12,7 +12,7 @@ const E = require('@critical-path-partners/cpm-engine');
 
 | Name                   | Type    | Description                                                              |
 |------------------------|---------|--------------------------------------------------------------------------|
-| `E.ENGINE_VERSION`     | string  | Engine version string. Synchronized with `package.json`. e.g. `'2.10.22'` at the current tag.|
+| `E.ENGINE_VERSION`     | string  | Engine version string. Synchronized with `package.json`. e.g. `'2.10.23'` at the current tag.|
 | `E.EPOCH_YEAR`         | number  | `1900` — the epoch anchor for internal day-offset arithmetic (since v2.10.7; 2020 before). |
 | `E.EPOCH_MONTH`        | number  | `1`.                                                                     |
 | `E.EPOCH_DAY`          | number  | `1`.                                                                     |
@@ -266,39 +266,61 @@ below, which schedules those lags to the minute; the alert is then an INFO.
 >   on), its FS successors' actual starts and its completed FF successors' actual
 >   finishes (lag walked back), never before its start and by the data date. One no SS
 >   or FS link starts, or one handed in finished, keeps the dates it is handed;
+> - **no successor** (since v2.10.23): with no successor link of any kind (to network
+>   work, another level of effort or a WBS summary, finished or not) and its finish on
+>   its links to network work by the data date (instants), P6 finishes it at the F9:
+>   actual finish the data date, actual start from its links or as handed, else the data
+>   date (`actual_from: 'no successor'`). P6 decides this before it reads links from other
+>   levels of effort: one whose finish another then carries past the data date stays
+>   under way, its late start at the data date and no late finish stored;
 > - **start**: the earliest of its SS predecessors' starts and FS predecessors' finishes,
->   lag walked on the lag calendar, at the next opening of its own calendar and never
->   before the data date; one under way restarts at the data date;
+>   lag walked on the lag calendar, and (since v2.10.23) of its SS successors' starts and
+>   SF successors' finishes, lag walked back; at the next opening of its own calendar and
+>   never before the data date; one under way restarts at the data date;
 > - **finish**: the latest of its FF and FS successors' bounds and its FF predecessors'
->   finishes; **late finish** the same on the late dates (an FS successor under way read
->   at its actual start), with none the latest late finish of the network;
+>   finishes and (since v2.10.23) SF predecessors' starts; **late finish** the same on
+>   the late dates (an FS successor under way read at its actual start), with none the
+>   latest late finish of the network;
 > - **late start**: the earliest late bound its predecessors give (an SS predecessor's
->   late start, an FS one's late finish, lag walked on), never after its late finish;
->   with none, its late finish. A completed predecessor lends the late date P6 gives
+>   late start, an FS one's late finish, lag walked on) and (since v2.10.23) its SS
+>   successors' late starts and SF successors' late finishes, lag walked back, never
+>   after its late finish; with none, its late finish. A completed predecessor lends the late date P6 gives
 >   completed work: the earliest late bound of its successors less the lag remaining at
 >   the data date (on an FS from completed work, its actual finish, unless it is a start
 >   milestone). Under progress override completed work lends nothing (P6 leaves its late
 >   dates blank), and a predecessor under way lends no SS bound to a level of effort
 >   under way;
+> - **another level of effort** (since v2.10.23): a link between two is followed in the
+>   order P6 dates them, the one before first: it lends its early dates to the start and
+>   finish of the one after (FS, SS, FF and SF as above), and the one after lends its
+>   late dates to the late finish and late start of the one before; the one before lends
+>   nothing to the late start of the one after. Row order does not matter;
 > - **total float** by the float type: finish float under FT_FF and FT_Start, start float
 >   under FT_SS, the smaller under FT_Min (finish float for one under way under progress
 >   override); critical at or below zero.
 >
 > `result.level_of_effort` is `{applied, activities, float_type}`, `activities` keyed by
-> code: `{code, clndr_id, actual_start, actual_finish, actual_from ('links' | 'as handed'),
+> code: `{code, clndr_id, actual_start, actual_finish, actual_from ('links' | 'no successor' |
+> 'as handed'),
 > handed_actual_start, handed_actual_finish, status ('not_started' | 'started' |
 > 'complete'), early_start_dt, early_finish_dt, late_start_dt, late_finish_dt,
 > remaining_hours, tf_hours, tf_working_days, critical, links_not_followed}`;
 > `actual_start`, `actual_finish` and `status` are the ones P6 sets (v2.10.22), the handed
 > dates beside them. A link it
-> does not follow is named in `links_not_followed` with the reason (the other end is a
-> level of effort or a WBS summary; an SF link, or an SS from the level of effort, which
-> no measured P6 rule dates; the other end carries no date). A level of effort whose code
+> does not follow is named in `links_not_followed` with the reason (the other end is a WBS
+> summary, a level of effort that is not dated, outside the network or not handed in; the
+> levels of effort it joins are linked in a loop; it finished at the data date before a
+> start link from another level of effort was read; a type no measured P6 rule dates;
+> the other end carries no date). The rules were measured on 44 synthetic P6 probe
+> projects (rounds 5 and 6, 28 and 29-Nov-2026), and the engine matches P6 on every
+> activity of them; not measured: those links to or from work already started or another
+> level of effort under way, a level of effort with no successor dated only by another,
+> and a data date at midnight. A level of effort whose code
 > another activity also carries is not dated and raises a `loe-code-not-unique` WARN.
 > `{applied: false, reason}` when there is none or the hours pass did not run.
-> `parseXER` and `getTasks()` still leave a level of effort out (`dropped_activities`), so
-> a caller that wants its dates hands the `TT_LOE` rows and their relationships to
-> `computeCPM` itself (`tests/p6-heldout-loe.test.js` shows how).
+> From an XER, `parseXER` and `getTasks()` still leave a level of effort out
+> (`dropped_activities`); since v2.10.23 `getLevelOfEffort()` hands back its rows and links
+> to add to `computeCPM`'s input (`tests/p6-heldout-loe.test.js` shows how).
 
 **opts:**
 
@@ -480,6 +502,7 @@ For the per-iteration hot loop in Monte Carlo schedule risk analysis.
 Parse a P6 XER export. Returns `{ taskCount, relCount, dropped_activities }` plus the SCHEDOPTIONS settings it read and, since v2.9.49, `plan_end_date` (the project's Must Finish By as P6 wrote it) and `project_finish` (the value to pass as `computeCPM`'s `opts.projectFinish`: the same date whenever one is set, whatever SCHEDOPTIONS `sched_use_project_end_date_for_float` says, `''` when none is set; v2.9.49 returned `''` under `N`, a setting P6 was not then measured under). Since v2.9.56 the two scheduling options it pre-extracts are the values P6 schedules with, so a caller can pass them straight on: `use_expected_finish` (for `opts.useExpectedFinish`) is `true` unless the file says `N`, because P6 Professional 23.12.1 applied "Use Expected Finish Dates" with no SCHEDOPTIONS table and with the flag blank (measured 11-Oct-2026); and `sched_calendar_on_relationship_lag` (for `opts.relationshipLagCalendar`) is `rcal_Predecessor` with no table (P6's project default), `rcal_Successor` with the field blank (where P6 laid the lag), the file's own token otherwise, a bare `Successor` read as `rcal_Successor`. Until v2.9.55 both read as off and empty. `use_expected_finish_source` and `relationship_lag_calendar_source` say which rule decided each; `sched_options` keeps the row verbatim and `sched_use_expect_end_flag` the flag as written. The `getTasks()` records carry `actual_start` / `actual_finish` as P6 wrote them, time included (they were cut to `YYYY-MM-DD` through v2.9.48), and each task's `suspend_date` and `resume_date`. Since v2.9.57 each task also carries `external_early_start` and `external_late_finish` (P6's `external_early_start_date` and `external_late_end_date`, time included), and the result carries `use_external_dates` (for `opts.useExternalDates`: `false` only under SCHEDOPTIONS `sched_outer_depend_type` `SD_None`; `SD_Both`, a blank field or a missing table is P6's default, on) with `use_external_dates_source`.
 
 - A blank or missing `lag_hr_cnt` (an empty or whitespace-only field, a blank last field, or a TASKPRED table without the column) is a zero lag (since v2.10.15), with one `lag-blank-as-zero` INFO per file giving the number of TASKPRED rows read that way and the first of them by its P6 `task_id` values. A P6 6.0 export reported in issue #17 leaves zero lags blank. A value that `parseFloat` does not read as a finite number (`NotANumber`, `Infinity`, text with no leading number) is still dropped with a `lag-non-finite` ALERT; a value with a leading number and trailing text (`2abc`) is read as that number without an alert. From v2.9.12 through v2.10.14 a blank lag was dropped with that ALERT; through v2.9.11 it read as zero.
+- `level_of_effort_count` and `project_calendar` (since v2.10.23): the number of `TT_LOE` rows `parseXER` kept for `getLevelOfEffort()`, and the first PROJECT row's `clndr_id`, to pass as `computeCPM`'s `opts.projectCalendar` (`''` when the file has no PROJECT table).
 - `dropped_activities: Array<{ task_code, task_type, reason }>` — activities dropped during parse (e.g. `TT_LOE` level-of-effort, `TT_WBS` summary). Since v2.9.59 a task with no remaining work and no actual finish is kept as a zero-length activity, links and all, as P6 schedules it; until then it was dropped as `zero-remaining`, which broke the chains through it. Each row's remaining duration is the length P6 schedules, zero included; a blank remaining falls back to the original duration. Since v2.9.51 a completed activity is kept, with its actual dates and no remaining duration (`is_complete: true`), as P6 keeps it; until then it was dropped with its relationships. Caller can surface for transparency; no silent corruption.
 
 ### `E.runCPM(opts)`
@@ -496,6 +519,25 @@ Returns `{ projectFinish, criticalCount, alerts, dropped_activities, hammocks_re
 ### `E.getTasks()` / `E.getRelationships()` / `E.getHammocks()`
 
 Get the parsed task / relationship / hammock dictionaries from the most recent `parseXER` call. `getHammocks()` returns the hammock metadata array used by the two-pass hammock walker (v2.9.7+).
+
+### `E.getLevelOfEffort()`
+
+Since v2.10.23. The level of effort the most recent `parseXER` left out of the network, in `computeCPM`'s input shape, to add to what a caller builds from `getTasks()` and `getRelationships()`:
+
+```js
+const p = E.parseXER(xer);
+const lf = E.getLevelOfEffort();
+const res = E.computeCPM(acts.concat(lf.activities), rels.concat(lf.relationships),
+    Object.assign(opts, { projectCalendar: p.project_calendar }));
+// res.level_of_effort: the dates P6 gives each one (see the level of effort note above)
+```
+
+Returns `{ activities, relationships, codes_not_unique }`, fresh objects on every call:
+- `activities`: one per `TT_LOE` row, in TASK row order: `{ code, name, task_type: 'TT_LOE', clndr_id, duration_days: 0 }`, with `actual_start`, and `actual_finish` and `is_complete: true`, where the file hands them in (as P6 writes them, time included). A blank `clndr_id` stays blank, as on `getTasks()`: `computeCPM` reads it as `opts.projectCalendar`.
+- `relationships`: every TASKPRED row with a level of effort at either end whose other end is a TASK row of the file (a WBS summary or another level of effort included: `computeCPM` names such a link in `links_not_followed`), as `{ from_code, to_code, type, lag_days, lag_hours }`: the lag in hours as the file gives it, in days as `parseXER` converts every lag. A row `parseXER` drops (a non-finite lag) is not among them.
+- `codes_not_unique`: the codes of any level of effort left out because another TASK row of the file carries the same code (a file of several projects). `computeCPM` joins on codes, so its links would bind to the other activity.
+
+Handed in, they move no other activity when `successors_left_out` is handed on with the rest (as `tests/p6-heldout-loe.test.js` hands it). Without it, the links themselves tell `computeCPM` that the work they leave is not open-ended (OC), which can move that work's late dates and float. Each level of effort handed in raises the `task-dropped` ALERT and each of its links `dangling-rel`, as since v2.9.42; both are fatal under forensic strict mode unless overridden.
 
 ### `E.resetMC()`
 
