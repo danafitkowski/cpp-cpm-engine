@@ -63,4 +63,4 @@ Read from `npm run test:all` on the tagged bytes and from the tag's CI run, exce
 ## Corrections after the tag
 
 - `VERIFY_RELEASE.md` at the tag gives the release date as 2026-11-28, the previous release's date, which the release script left in place; the tag is dated 2026-11-29. Corrected on `main` and in this folder's copy. No other line of it changed.
-- `docs/api.md` named v2.10.22 in one line without "since"; the version gate, which tightens once this folder exists, flagged it. Reworded on `main`; no rule or figure changes.
+- `docs/api.md` named the previous release in one line without "since"; the version gate, which tightens once this folder exists, flagged it. Reworded on `main`; no rule or figure changes.
