@@ -2416,66 +2416,86 @@ def _restart_driver_record(best, anchor, held_by, node, node_cal, dd_num, data_d
     return None
 
 
-# LE (level of effort, v2.10.21; its actual dates, round 4, v2.10.22) — the dates P6 gives a level of
-# effort. The network leaves every TT_LOE out (v2.9.42 PAIRED FIX), so a level
-# of effort never drives the critical path or the project finish; until now it
-# also got no dates. P6 derives them from the activities it is linked to, and
-# this pass does the same, after the hours pass, on that pass's instants:
+# LE (level of effort, v2.10.21; its actual dates, round 4, v2.10.22; the links
+# rounds 5 and 6 measured, v2.10.23) — the dates P6 gives a level of effort,
+# after the hours pass and on its instants. The network leaves every TT_LOE out
+# (v2.9.42 PAIRED FIX), so a level of effort never drives the critical path or the project
+# finish; P6 derives its dates from the activities it is linked to:
 #   actual dates  (round 4) P6 sets them itself at the F9 from the progress
-#           of the work it is linked to, whatever the file says: under way
-#           from the earliest of its SS predecessors' actual starts and its
+#           of the network work it is linked to, whatever the file says: under
+#           way from the earliest of its SS predecessors' actual starts and its
 #           completed FS predecessors' actual finishes, each lag walked on
 #           (no lag: that instant), when that falls by the data date;
 #           finished once every finish link is dated, at the latest of them,
 #           never before its start and by the data date (f9_actuals); with
 #           no link that starts it, or handed in finished, the dates it is
 #           handed stand;
+#   no successor  (round 6) with no successor link of any kind (to network
+#           work, another level of effort or a WBS summary, finished or not)
+#           and its finish on its links to network work by the data date, P6
+#           finishes it at the F9: actual finish the data date, actual start
+#           from its links or as handed, else the data date (actual_from 'no
+#           successor'). P6 decides this before it reads links from other
+#           levels of effort: a later finish from one of them leaves it under
+#           way, its late start at the data date and no late finish stored
+#           (P6 probe LPL3);
 #   start   the earliest of its predecessors' SS (their start) and FS (their
-#           finish) bounds, each lag walked on the lag calendar (a lag in days
-#           first converted to hours on the predecessor's calendar, as the hours
-#           pass converts it), at the next opening of its own calendar and never
-#           before the data date; work
+#           finish) bounds, lag walked on, and (round 5) of its SS successors'
+#           starts and SF successors' finishes, lag walked back; at the next
+#           opening of its own calendar and never before the data date; work
 #           under way restarts at the data date;
 #   finish  the latest of its successors' FF (their finish) and FS (their
 #           start) bounds, lag walked back, and of its FF predecessors'
-#           finishes, lag walked on; at the close of its own calendar and never
-#           before its start (no bound at all: the finish is the start);
+#           finishes and (round 5) SF predecessors' starts, lag walked on; at
+#           the close of its own calendar and never before its start (no bound
+#           at all: the finish is the start);
 #   late finish  the same bounds on the late dates (an FS successor under way
 #           read at its actual start); with none, the latest late finish of the
 #           network;
-#   late start  (round 2) the earliest of its predecessors' late bounds, an SS
-#           predecessor's late start and an FS one's late finish, lag walked on,
-#           at the next opening of its own calendar and never after its late
-#           finish; with none, its late finish. A completed predecessor lends
-#           the late date P6 gives completed work (done_late: the earliest late
-#           date of its network successors, less the lag remaining at the data
-#           date), or on an FS its actual finish unless it is a start
-#           milestone; under progress override P6 leaves completed work's late
-#           dates blank, and it lends nothing, and (round 3) a predecessor under
-#           way lends no SS bound to a level of effort under way;
-#   total float  by the project's float type: finish float (late finish less
-#           finish) under FT_FF and FT_Start, start float (late start less
-#           start) under FT_SS, the smaller under FT_Min (round 3: finish float
-#           for one under way under progress override); critical at or below
-#           zero.
-# A started or completed activity at the other end is read at its actual dates.
-# Measured against P6's stored dates on every project P6 last scheduled in the
-# local P6 database that carries a level of effort (390 projects, 892
-# unfinished LOE, private oracle repo loe_2026_11_26): on P6's own stored dates
-# the late start rule fits 892 of 892 and done_late 33,605 of 33,605 completed
-# activities. Through the update correction at each file's data date: 887 of
-# 892 on start, finish, late start, late finish and total float together, to
-# the minute; the five others are in generated stress projects whose resource
-# dependent work P6's F9 resized, so the database does not hold the input P6
-# scheduled from. On that input (the public held-out sets H8 to H30, P6's import
-# laid over) the engine gives every LOE the status and actual dates P6 gave it
-# at the F9 (278 of 278) and matches P6 on all 271 unfinished LOE on all five
-# fields. A link that is
-# not followed is named in links_not_followed with the reason: the other end is
-# a level of effort or a WBS summary, the type has no measured rule (an SF, or an
-# SS from the level of effort), or the other end carries no date. A level of
-# effort whose code another activity also carries is not dated, and a WARN names
-# it. JS paired site: _levelOfEffortPass.
+#   late start  (round 2) the earliest of its predecessors' late bounds (SS:
+#           their late start; FS: their late finish), lag walked on, and (round
+#           5) of its SS successors' late starts and SF successors' late
+#           finishes, lag walked back, at the next opening of its own calendar
+#           and never after its late finish; with none, its late finish. A
+#           completed predecessor lends the late date P6 gives completed work
+#           (done_late, less the lag remaining at the data date), or on an FS its
+#           actual finish unless it is a start milestone; under progress
+#           override, nothing, and (round 3) a predecessor under way lends no SS
+#           bound to an LOE under way;
+#   another level of effort  (round 5) a link between two is followed in the
+#           order P6 dates them, the one before first: it lends its early dates
+#           to the start and finish of the one after (FS, SS, FF, SF as above),
+#           and the one after lends its late dates to the late finish and late
+#           start of the one before; the one before lends nothing to the late
+#           start of the one after (P6 probe LPL2). Row order does not matter;
+#   total float  by the float type: finish float under FT_FF and FT_Start,
+#           start float under FT_SS, the smaller under FT_Min (round 3: finish
+#           float for one under way under progress override); critical at or
+#           below zero.
+# Measured on every project P6 last scheduled in the local P6 database that
+# carries a level of effort (390 projects, 892 unfinished LOE), through the
+# update correction: 887 of 892 on start, finish, late start, late finish and
+# total float together, to the minute; the five others are generated stress
+# projects whose resource dependent work P6's F9 resized. On the input P6
+# scheduled from (held-out sets H8 to H30) every LOE takes the status and
+# actual dates P6 gave it at the F9 (278 of 278) and all 271 unfinished LOE
+# match on all five. On 44 synthetic P6 probe projects built for the links and
+# shapes above (rounds 5 and 6, P6 Professional 23.12.1, 28 and 29-Nov-2026)
+# every activity matches P6. Not measured: an SS or SF out of a level of effort
+# to work already started, an SF into it from work already started, a link
+# from another level of effort that is under way, and a level of effort with
+# no successor whose start or finish comes only from another level of effort.
+# A lag in days is first converted to hours on the predecessor's calendar, as
+# the hours pass converts it. A link that is not followed is named in
+# links_not_followed with the reason: the other end is a WBS summary, a level
+# of effort that is not dated, outside the network or not an activity handed
+# in; the two levels of effort it
+# joins are linked in a loop; the level of effort finished at the data date
+# before the link was read; the type has no measured rule; or the other end
+# carries no date. A level of effort whose code another activity also carries
+# is not dated, and a WARN names it. JS paired site: _levelOfEffortPass (whose
+# getLevelOfEffort(), LF, v2.10.23, hands back the rows and links parseXER
+# leaves out of an XER).
 def _level_of_effort_pass(activities, relationships, nodes, hours, *, data_date, cal_map, project_calendar,
                           relationship_lag_calendar, alerts=None, float_type='FT_FF',
                           schedule_mode='retained_logic'):
@@ -2683,8 +2703,74 @@ def _level_of_effort_pass(activities, relationships, nodes, hours, *, data_date,
         f = max(max(fi), s)
         return s, (None if f > dd else f)
 
-    out = {}
-    for code, a in loe.items():
+    types = ('SS', 'FS', 'FF', 'SF')
+    # each level of effort's links in file order, as (link, from, to, other end, type); and which of them has a
+    # successor of any kind (LE round 6: one that is a level of effort, a WBS summary or finished work counts)
+    links_of = {c: [] for c in loe}
+    has_succ = set()
+    for r in relationships or []:
+        if not r:
+            continue
+        fc, tc = str(r.get('from_code') or '').strip(), str(r.get('to_code') or '').strip()
+        if fc == tc:
+            continue
+        rt = str(r.get('type') or 'FS').upper().replace('PR_', '')
+        if fc in loe:
+            links_of[fc].append((r, fc, tc, tc, rt))
+            has_succ.add(fc)
+        if tc in loe:
+            links_of[tc].append((r, fc, tc, fc, rt))
+    # why a link to an end outside the network, and not a dated level of effort, is not followed (the first row
+    # that carries the code says)
+    row_type = {}
+    for a in activities or []:
+        if not a:
+            continue
+        c = str(a.get('code') or '').strip()
+        tt = a.get('task_type')
+        if tt is None:
+            tt = a.get('taskType')
+        if c and c not in row_type:
+            row_type[c] = str(tt or '').strip()
+
+    def outside(other):
+        if other not in row_type:
+            return 'the other end is not an activity handed in'
+        t = row_type[other]
+        if t == 'TT_WBS':
+            return 'the other end is a WBS summary'
+        if t == 'TT_LOE':
+            return 'the other end is a level of effort that is not dated'
+        return 'the other end is not in the network'
+
+    # LE round 5, rule 5: P6 dates a level of effort after the levels of effort before it (its predecessors among
+    # them), so each is dated in that order; ones linked in a loop come last, in file order
+    order = []
+    indeg = {c: 0 for c in loe}
+    nxt = {c: [] for c in loe}
+    for c, ls_ in links_of.items():
+        for _r, fc, _tc, other, _rt in ls_:
+            if fc == c and other in loe and other not in nodes:
+                nxt[c].append(other)
+                indeg[other] += 1
+    q = [c for c in loe if indeg[c] == 0]
+    i = 0
+    while i < len(q):
+        order.append(q[i])
+        for t in nxt[q[i]]:
+            indeg[t] -= 1
+            if indeg[t] == 0:
+                q.append(t)
+        i += 1
+    placed = set(order)
+    order.extend(c for c in loe if c not in placed)
+    no_type = 'no measured P6 rule dates a level of effort through this type'
+    loop = 'the levels of effort it joins are linked in a loop'
+    fmt = cm.format_instant
+    state = {}
+    # the early dates, in that order
+    for code in order:
+        a = loe[code]
         cid = a.get('clndr_id') or project_calendar
         cal = cal_of(cid)
         a_s, a_f = cm.parse_instant(a.get('actual_start') or None), cm.parse_instant(a.get('actual_finish') or None)
@@ -2695,30 +2781,47 @@ def _level_of_effort_pass(activities, relationships, nodes, hours, *, data_date,
                'links_not_followed': []}
         # a level of effort handed in finished keeps its dates: on 171 of the 453 finished LOE in P6's
         # database the links would not give its status or dates (links and neighbours changed after it
-        # finished), which fits P6 leaving finished work alone; no input file shows it either way
+        # finished), which fits P6 leaving finished work alone; P6 probes LPF1 to LPF3 confirm it
         f9_s, f9_f = f9_actuals(code, cid) if a_f is None else (None, None)
         if f9_s is not None:
             # the links set both dates, as P6 does (a handed start moves: 30 held-out LOE under way in the
             # case file had theirs moved)
             a_s, a_f = f9_s, f9_f
-            rec.update({'actual_from': 'links', 'actual_start': cm.format_instant(a_s),
-                        'actual_finish': cm.format_instant(a_f) if a_f is not None else None})
+            rec.update({'actual_from': 'links', 'actual_start': fmt(a_s),
+                        'actual_finish': fmt(a_f) if a_f is not None else None})
         if a_f is not None:
-            rec.update({'status': 'complete', 'early_start_dt': cm.format_instant(a_s) if a_s is not None else None,
-                        'early_finish_dt': cm.format_instant(a_f), 'late_finish_dt': cm.format_instant(a_f),
+            rec.update({'status': 'complete', 'early_start_dt': fmt(a_s) if a_s is not None else None,
+                        'early_finish_dt': fmt(a_f), 'late_finish_dt': fmt(a_f),
                         'tf_hours': None, 'tf_working_days': None, 'critical': False})
-            out[code] = rec
+            state[code] = {'cid': cid, 'rec': rec, 'done': True, 'late': True, 's': a_s, 'f': a_f, 'ls': a_s,
+                           'lf': a_f}
             continue
-        starts, fins, lfins, lstarts = [], [], [], []
-        for r in relationships or []:
-            fc, tc = str(r.get('from_code') or '').strip(), str(r.get('to_code') or '').strip()
-            if code not in (fc, tc) or fc == tc:
-                continue
-            other = fc if tc == code else tc
-            rt = str(r.get('type') or 'FS').upper().replace('PR_', '')
+        starts, fins, lfins, lstarts, loe_starts, loe_fins = [], [], [], [], [], []
+        for r, fc, tc, other, rt in links_of[code]:
             if other not in nodes:
-                rec['links_not_followed'].append({'from_code': fc, 'to_code': tc, 'type': rt,
-                                                  'reason': 'the other end is a level of effort or a WBS summary'})
+                if other not in loe:
+                    rec['links_not_followed'].append({'from_code': fc, 'to_code': tc, 'type': rt,
+                                                      'reason': outside(other)})
+                    continue
+                if tc != code:      # a level of effort after it lends its late dates, below
+                    continue
+                # LE round 5, rule 5 (LPL1 to LPL4): a level of effort before it bounds its start (SS: its start;
+                # FS: its finish) or its finish (FF: its finish; SF: its start), lag walked on
+                o = state.get(other)
+                why = None
+                if rt not in types:
+                    why = no_type
+                elif o is None:
+                    why = loop
+                else:
+                    at = o['s'] if rt in ('SS', 'SF') else o['f']
+                    if at is None:
+                        why = 'the other end carries no date'
+                    else:
+                        (loe_starts if rt in ('SS', 'FS') else loe_fins).append(
+                            (fc, tc, rt, walk_on(at, lag_minutes(r, o['cid']), lag_cal(o['cid'], cid))))
+                if why is not None:
+                    rec['links_not_followed'].append({'from_code': fc, 'to_code': tc, 'type': rt, 'reason': why})
                 continue
             o_cid = (by_code.get(other) or {}).get('clndr_id') or project_calendar
             s, f, ls, lf = ends(other)
@@ -2748,15 +2851,18 @@ def _level_of_effort_pass(activities, relationships, nodes, hours, *, data_date,
                             lat = cm.parse_instant(on.get('late_start_dt') if rt == 'SS' else on.get('late_finish_dt'))
                         if lat is not None:
                             lstarts.append(walk_on(lat, m, c))
-                elif rt == 'FF':
-                    if f is None:
+                elif rt == 'FF' or rt == 'SF':
+                    # LE round 5, rule 4 (LPS3, LPS4): an SF bounds its finish by the predecessor's start and its
+                    # late finish by its late start, as an FF does by the predecessor's finish and late finish
+                    at, late = (f, lf) if rt == 'FF' else (s, ls)
+                    if at is None:
                         why = 'the other end carries no date'
                     else:
-                        fins.append(walk_on(f, m, c))
-                        if lf is not None:
-                            lfins.append(walk_on(lf, m, c))
+                        fins.append(walk_on(at, m, c))
+                        if late is not None:
+                            lfins.append(walk_on(late, m, c))
                 else:
-                    why = 'no measured P6 rule dates a level of effort through this type'
+                    why = no_type
             else:               # LOE -> other
                 c = lag_cal(cid, o_cid)
                 m = lag_minutes(r, cid)
@@ -2768,23 +2874,101 @@ def _level_of_effort_pass(activities, relationships, nodes, hours, *, data_date,
                         fins.append(walk_back(at, m, c))
                         if late is not None:
                             lfins.append(walk_back(late, m, c))
+                elif rt == 'SS' or rt == 'SF':
+                    # LE round 5, rules 2 and 3 (LPS1, LPS1B, LPS2, LPS5, LPS5B, LPS6): an SS out of it bounds its
+                    # start by the successor's start and its late start by the successor's late start; an SF, by
+                    # the successor's finish and late finish; lag walked back. With no predecessor the successor
+                    # sets the start, not the data date.
+                    at, late = (s, ls) if rt == 'SS' else (f, lf)
+                    if at is None:
+                        why = 'the other end carries no date'
+                    else:
+                        starts.append(walk_back(at, m, c))
+                        if late is not None:
+                            lstarts.append(walk_back(late, m, c))
                 else:
-                    why = 'no measured P6 rule dates a level of effort through this type'
+                    why = no_type
             if why is not None:
                 rec['links_not_followed'].append({'from_code': fc, 'to_code': tc, 'type': rt, 'reason': why})
         floor = cal.next_work(dd)
-        if a_s is not None:
+
+        def start_at(xs, a_s=a_s, floor=floor, cal=cal):
+            if a_s is not None:
+                return floor
+            return max(cal.next_work(min(xs)), floor) if xs else floor
+
+        def finish_at(e, xs, cal=cal):
+            return max(e, cal.prev_work_end(max(xs))) if xs else e
+
+        es = start_at(starts)
+        ef = finish_at(es, fins)
+        pinned = False
+        if code not in has_succ and dd is not None and ef <= dd and (a_s is None or a_s <= dd):
+            # LE round 6, rule 8 (LQN1 to LQN16, LPN1): with no successor and its finish on its links to network
+            # work by the data date, P6 finishes it at the F9: actual finish the data date, actual start from its
+            # links or as handed, else the data date
+            if a_s is None:
+                a_s = dd
+            for fc, tc, rt, _x in loe_starts:
+                rec['links_not_followed'].append({
+                    'from_code': fc, 'to_code': tc, 'type': rt,
+                    'reason': ('it has no successor and finished at the data date on its links to network work, '
+                               'which P6 reads first')})
+            f = finish_at(dd, [x[3] for x in loe_fins])
+            if f <= dd:
+                rec.update({'actual_from': 'no successor', 'actual_start': fmt(a_s), 'actual_finish': fmt(dd),
+                            'status': 'complete', 'early_start_dt': fmt(a_s), 'early_finish_dt': fmt(dd),
+                            'late_finish_dt': fmt(dd), 'tf_hours': None, 'tf_working_days': None, 'critical': False})
+                state[code] = {'cid': cid, 'rec': rec, 'done': True, 'late': True, 's': a_s, 'f': dd, 'ls': a_s,
+                               'lf': dd}
+                continue
+            # rule 9 (LPL3): a later finish from a level of effort before it reopens it, under way, its late
+            # dates left at the data date
+            rec.update({'actual_from': 'no successor', 'actual_start': fmt(a_s)})
             es = floor
+            ef = max(es, f)
+            pinned = True
         else:
-            es = max(cal.next_work(min(starts)), floor) if starts else floor
-        ef = max([es] + ([cal.prev_work_end(max(fins))] if fins else []))
-        lf = cal.prev_work_end(max(lfins)) if lfins else net_lf
-        # late start (LE round 2): the earliest late bound of its predecessors at the next opening of its own
-        # calendar, never after its late finish; with none, its late finish. P6 database: 884 of 892
-        # unfinished LOE on P6's stored dates (430 of 430 not started).
-        ls = None
-        if lf is not None:
-            ls = min(cal.next_work(min(lstarts)), lf) if lstarts else lf
+            es = start_at(starts + [x[3] for x in loe_starts])
+            ef = finish_at(es, fins + [x[3] for x in loe_fins])
+        state[code] = {'cid': cid, 'cal': cal, 'rec': rec, 'done': False, 'late': False, 'a_s': a_s, 'es': es,
+                       'ef': ef, 's': a_s if a_s is not None else es, 'f': ef, 'lstarts': lstarts, 'lfins': lfins,
+                       'pinned': pinned, 'ls': None, 'lf': None}
+    # the late dates, in the reverse order: a level of effort after it lends its late dates (FS: its late start;
+    # FF: its late finish) to its late finish, and (SS, SF) to its late start; one before it lends nothing to its
+    # late start (LPL2)
+    for code in reversed(order):
+        x = state[code]
+        if x['done']:
+            continue
+        cal, rec, cid, es, ef = x['cal'], x['rec'], x['cid'], x['es'], x['ef']
+        if x['pinned']:
+            lf = ls = dd
+        else:
+            lstarts, lfins = list(x['lstarts']), list(x['lfins'])
+            for r, fc, tc, other, rt in links_of[code]:
+                if fc != code or other in nodes or other not in loe:
+                    continue
+                o = state[other]
+                why = None
+                if rt not in types:
+                    why = no_type
+                elif not o['late']:
+                    why = loop
+                else:
+                    at = o['ls'] if rt in ('FS', 'SS') else o['lf']
+                    if at is not None:
+                        (lfins if rt in ('FS', 'FF') else lstarts).append(
+                            walk_back(at, lag_minutes(r, cid), lag_cal(cid, o['cid'])))
+                if why is not None:
+                    rec['links_not_followed'].append({'from_code': fc, 'to_code': tc, 'type': rt, 'reason': why})
+            lf = cal.prev_work_end(max(lfins)) if lfins else net_lf
+            # late start (LE round 2): the earliest late bound at the next opening of its own calendar, never after
+            # its late finish; with none, its late finish. P6 database: 884 of 892 unfinished LOE on P6's stored
+            # dates (430 of 430 not started).
+            ls = None
+            if lf is not None:
+                ls = min(cal.next_work(min(lstarts)), lf) if lstarts else lf
         tf_fin = None if lf is None else (cal.between(ef, lf) if lf >= ef else -cal.between(lf, ef))
         tf_start = None if ls is None else (cal.between(es, ls) if ls >= es else -cal.between(ls, es))
         # P6's total float of a level of effort by the project's float type (LE round 2, P6 database, every
@@ -2795,19 +2979,25 @@ def _level_of_effort_pass(activities, relationships, nodes, hours, *, data_date,
         # the one of them whose start float is the smaller, decides it).
         if float_type == 'FT_SS':
             tf_min = tf_start
-        elif float_type == 'FT_Min' and not (schedule_mode == 'progress_override' and a_s is not None):
+        elif float_type == 'FT_Min' and not (schedule_mode == 'progress_override' and x['a_s'] is not None):
             tf_min = None if tf_fin is None or tf_start is None else min(tf_fin, tf_start)
         else:
             tf_min = tf_fin
-        rec.update({'status': 'started' if a_s is not None else 'not_started',
-                    'early_start_dt': cm.format_instant(es), 'early_finish_dt': cm.format_instant(ef),
-                    'late_start_dt': cm.format_instant(ls) if ls is not None else None,
-                    'late_finish_dt': cm.format_instant(lf) if lf is not None else None,
+        # rule 9 (LPL3): P6 stores no late finish on one it reopened, as on finished work; its remaining late
+        # finish, the data date, gives the float
+        rec.update({'status': 'started' if x['a_s'] is not None else 'not_started',
+                    'early_start_dt': fmt(es), 'early_finish_dt': fmt(ef),
+                    'late_start_dt': fmt(ls) if ls is not None else None,
+                    'late_finish_dt': None if x['pinned'] or lf is None else fmt(lf),
                     'remaining_hours': round(cal.between(es, ef) / 60.0, 4),
                     'tf_hours': None if tf_min is None else round(tf_min / 60.0, 4),
                     'tf_working_days': None if tf_min is None else _hours_working_days(tf_min, hpd_of(cid)),
                     'critical': tf_min is not None and tf_min <= 0})
-        out[code] = rec
+        # as a network activity is read: one under way at its actual start
+        x['late'] = True
+        x['ls'] = x['a_s'] if x['a_s'] is not None else ls
+        x['lf'] = lf
+    out = {code: state[code]['rec'] for code in loe}
     return {'applied': True, 'activities': out, 'float_type': float_type}
 
 

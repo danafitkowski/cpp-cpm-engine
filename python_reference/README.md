@@ -200,7 +200,7 @@ have been applied:
 ## SHA-256 Pin
 
 ```
-cpm.py          SHA-256:  1ae96035990a08edc55ede5ecc387ed817d814065478d811e7c4e35f4dd692a0
+cpm.py          SHA-256:  548a66625f6a5bb26ef151651490b4109e9e5e6b3f2c128f2efa7e0040ef1c8c
 cpm_minutes.py  SHA-256:  7e0619baa016225adaccd88c25b7e3b7df1ed12e862cf7b3d176249e303af03d
 cpm_hours.py    SHA-256:  05f43718388bc51b7c906bde4c0119c9d57131639c1afa3022a3eadc3624e605
 
@@ -208,7 +208,11 @@ cpm_hours.py    SHA-256:  05f43718388bc51b7c906bde4c0119c9d57131639c1afa3022a3ea
 ENGINE_VERSION reads 2.10.23, and _level_of_effort_pass reads a network
 activity from its own row: by_code skips a level of effort or WBS summary
 row that carries a network activity's code (a file of several projects),
-paired with the JS engine's byCode. The release also adds the JS engine's
+paired with the JS engine's byCode; and it follows the links P6 probe
+rounds 5 and 6 measured (an SS or SF out of a level of effort, an SF into
+it, a link between two levels of effort) and finishes at the data date one
+with no successor whose links finish it by then, paired with the JS
+engine's _levelOfEffortPass. The release also adds the JS engine's
 getLevelOfEffort(); the Python reference reads no XER, so that has no
 paired site. cpm_hours.py and cpm_minutes.py unchanged.)
 
@@ -994,8 +998,8 @@ Expected output (Node 18+, Python 3.8+):
 
 ```
 Python reference: <repo>/python_reference/cpm.py
-  bytes: 361947
-  sha-256:  1ae96035990a08edc55ede5ecc387ed817d814065478d811e7c4e35f4dd692a0
+  bytes: 371879
+  sha-256:  548a66625f6a5bb26ef151651490b4109e9e5e6b3f2c128f2efa7e0040ef1c8c
 --- F1 -- A->B->C linear, no cal ---
   PASS  project_finish_num
   PASS  project_finish

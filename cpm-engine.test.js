@@ -14346,10 +14346,15 @@ console.log('\n=== HR — the hours engine (12-Oct) ===');
         JSON.stringify(Array.from(base.criticalCodes).sort()) === JSON.stringify(Array.from(r1.criticalCodes).sort()) &&
         !Object.prototype.hasOwnProperty.call(r1.nodes, 'L'));
     const r9 = run([loe('L'), loe('L2')], [rel('A', 'L', 'SS'), rel('L', 'L2', 'FF'), rel('L2', 'B', 'FF')]);
-    check('LE-9: L -> L2 (both level of effort) is named, not followed',
-        JSON.stringify(le(r9).links_not_followed) === JSON.stringify([{ from_code: 'L', to_code: 'L2', type: 'FF',
-            reason: 'the other end is a level of effort or a WBS summary' }]) &&
-        le(r9).early_finish_dt === '2026-01-05 08:00' && le(r9).early_start_dt === '2026-01-05 08:00', JSON.stringify(le(r9)));
+    // LE round 5, rule 5: a link between two levels of effort is followed: L2's
+    // finish from L's (FF), L's late finish from L2's (B's, Fri 17:00)
+    check("LE-9: L -> L2 (both level of effort) is followed: L2 ends with B, L's late finish is L2's",
+        JSON.stringify(le(r9).links_not_followed) === '[]' && JSON.stringify(le(r9, 'L2').links_not_followed) === '[]' &&
+        pick(le(r9), ['early_start_dt', 'early_finish_dt', 'late_finish_dt', 'tf_hours']) ===
+        JSON.stringify(['2026-01-05 08:00', '2026-01-05 08:00', '2026-01-09 17:00', 40]) &&
+        pick(le(r9, 'L2'), ['early_start_dt', 'early_finish_dt', 'late_finish_dt', 'tf_hours']) ===
+        JSON.stringify(['2026-01-05 08:00', '2026-01-09 17:00', '2026-01-09 17:00', 0]),
+        JSON.stringify([le(r9), le(r9, 'L2')]));
     const r10 = E.computeCPM([{ code: 'A', duration_days: 2, clndr_id: 'C' },
         { code: 'L', duration_days: 0, clndr_id: 'C', task_type: 'TT_LOE' }], [rel('A', 'L', 'SS')], KW);
     check('LE-10: no remaining_hours handed on: not applied, and the reason says why',
@@ -14370,9 +14375,12 @@ console.log('\n=== HR — the hours engine (12-Oct) ===');
     const r13 = run([loe('L')], [rel('A', 'L', 'SS'), rel('B', 'L', 'SF')]);
     const r13b = run([loe('L'), act('L', 8)], [rel('A', 'L', 'SS')]);
     const w13 = r13b.alerts.filter((x) => x.context === 'loe-code-not-unique').map((x) => x.message);
-    check('LE-13: an SF into the LOE is named with its reason; an LOE sharing its code with a task is not dated, with a WARN',
-        JSON.stringify(le(r13).links_not_followed) === JSON.stringify([{ from_code: 'B', to_code: 'L', type: 'SF',
-            reason: 'no measured P6 rule dates a level of effort through this type' }]) &&
+    // LE round 5, rule 4: an SF into it bounds its finish by B's start (Wed
+    // 08:00, the close before it: Tue 17:00), its late finish by B's late start
+    check('LE-13: an SF into the LOE bounds its finish (Tue 17:00); an LOE sharing its code with a task is not dated, with a WARN',
+        JSON.stringify(le(r13).links_not_followed) === '[]' &&
+        pick(le(r13), ['early_start_dt', 'early_finish_dt', 'late_finish_dt', 'tf_hours']) ===
+        JSON.stringify(['2026-01-05 08:00', '2026-01-06 17:00', '2026-01-06 17:00', 0]) &&
         !Object.prototype.hasOwnProperty.call(r13b.level_of_effort.activities, 'L') &&
         JSON.stringify(w13) === JSON.stringify(['Level of effort L carries a code that another activity also carries, so ' +
             'its relationships cannot be told apart: not dated (result.level_of_effort).']),
@@ -14497,6 +14505,91 @@ console.log('\n=== HR — the hours engine (12-Oct) ===');
     check("LE-30: a WBS summary row with P's code is not read as P: the LOE still starts at P's actual start (Fri 08:00)",
         pick(le(r30), ['status', 'actual_start', 'actual_from']) === JSON.stringify(['started', '2026-01-02 08:00', 'links']),
         JSON.stringify(le(r30)));
+
+    // LE round 5 (28-Nov-2026, P6 probes LP*) and round 6 (29-Nov-2026, LQ*):
+    // the links v2.10.22 did not follow, and a level of effort nothing follows.
+    // LE-31, rule 2: an SS out of L bounds its start by B's start (Wed 08:00), not
+    // the data date; with a lag of 8 h, a day earlier; the late start by B's late start
+    const r31 = run([loe('L')], [rel('L', 'B', 'SS'), rel('L', 'F', 'FF')]);
+    const r31b = run([loe('L')], [rel('L', 'B', 'SS', 8), rel('L', 'F', 'FF')], { relationshipLagCalendar: 'rcal_Predecessor' });
+    check("LE-31: an SS out of L, no predecessor: it starts with B (Wed 08:00), a lag of 8 h a day earlier; late start B's",
+        pick(le(r31), ['early_start_dt', 'early_finish_dt', 'late_start_dt', 'late_finish_dt', 'tf_hours']) ===
+        JSON.stringify(['2026-01-07 08:00', '2026-01-09 17:00', '2026-01-07 08:00', '2026-01-09 17:00', 0]) &&
+        pick(le(r31b), ['early_start_dt', 'late_start_dt']) === JSON.stringify(['2026-01-06 08:00', '2026-01-06 08:00']),
+        JSON.stringify([le(r31), le(r31b)]));
+    // LE-32, rule 3: an SF out of L bounds its start by X's finish (Mon 17:00:
+    // Tue 08:00), earlier than its FS predecessor A gives (Wed 08:00)
+    const r32 = run2([loe('L')], [rel('A', 'L', 'FS'), rel('L', 'X', 'SF'), rel('L', 'F', 'FF')]);
+    check("LE-32: an SF out of L: it starts at the opening after X's finish (Tue 08:00), not after A's (Wed 08:00)",
+        pick(le(r32), ['early_start_dt', 'early_finish_dt', 'late_start_dt', 'late_finish_dt']) ===
+        JSON.stringify(['2026-01-06 08:00', '2026-01-06 17:00', '2026-01-06 17:00', '2026-01-06 17:00']),
+        JSON.stringify(le(r32)));
+    // LE-33, rule 5: FS from L1 (finishing with A, Tue 17:00) starts L2 Wed
+    // 08:00, whichever row comes first; SS from L1 starts L2 with L1, and L1
+    // lends L2 no late start (LPL2): L2's late start is its late finish
+    const r33 = run([loe('L2'), loe('L1')], [rel('A', 'L1', 'SS'), rel('L1', 'A', 'FF'), rel('L1', 'L2', 'FS'),
+        rel('L2', 'B', 'FF')]);
+    const r33b = run([loe('L1'), loe('L2')], [rel('A', 'L1', 'SS'), rel('L1', 'A', 'FF'), rel('L1', 'L2', 'SS'),
+        rel('L2', 'B', 'FF')]);
+    check("LE-33: FS from L1 starts L2 Wed 08:00 (L2's row first); SS starts it with L1, and L1 lends no late start",
+        pick(le(r33, 'L2'), ['early_start_dt', 'early_finish_dt', 'late_start_dt']) ===
+        JSON.stringify(['2026-01-07 08:00', '2026-01-09 17:00', '2026-01-09 17:00']) &&
+        pick(le(r33b, 'L2'), ['early_start_dt', 'late_start_dt', 'late_finish_dt']) ===
+        JSON.stringify(['2026-01-05 08:00', '2026-01-09 17:00', '2026-01-09 17:00']) &&
+        le(r33b, 'L1').late_start_dt === '2026-01-05 08:00' && le(r33, 'L1').late_finish_dt === '2026-01-09 17:00',
+        JSON.stringify([le(r33, 'L1'), le(r33, 'L2'), le(r33b, 'L1'), le(r33b, 'L2')]));
+    // LE-34, rule 8: no successor, its finish on its links by the data date
+    // (Mon 08:00): finished at the data date
+    const S8 = ['status', 'actual_start', 'actual_finish', 'actual_from'];
+    const d34 = {
+        none: pick(le(run([loe('L')], [])), S8),
+        'SS from A': pick(le(run([loe('L')], [rel('A', 'L', 'SS')])), S8),
+        'SS from B': pick(le(run([loe('L')], [rel('B', 'L', 'SS')])), S8),
+        'FF from B': pick(le(run([loe('L')], [rel('A', 'L', 'SS'), rel('B', 'L', 'FF')])), S8),
+        'FF to W': pick(le(run([loe('L'), { code: 'W', task_type: 'TT_WBS', duration_days: 0 }],
+            [rel('A', 'L', 'SS'), rel('L', 'W', 'FF')])), S8),
+        'Fri 17:00': pick(le(run([loe('L')], [], { dataDate: '2026-01-02 17:00' })), S8),
+        handed: pick(le(run([loe('L', { actual_start: '2026-01-02 08:00' })], [])), S8),
+        'SS from P': pick(le(run2([p16, loe('L')], [rel('P', 'X'), rel('P', 'L', 'SS')])), S8),
+    };
+    const done34 = (s, f) => JSON.stringify(['complete', s, f, 'no successor']);
+    const open34 = JSON.stringify(['not_started', null, null, 'as handed']);
+    check('LE-34: no successor and done by its links at the data date: finished then; a later start or finish, a WBS successor or a Fri 17:00 data date: not',
+        JSON.stringify(d34) === JSON.stringify({
+            none: done34('2026-01-05 08:00', '2026-01-05 08:00'), 'SS from A': done34('2026-01-05 08:00', '2026-01-05 08:00'),
+            'SS from B': open34, 'FF from B': open34, 'FF to W': open34, 'Fri 17:00': open34,
+            handed: done34('2026-01-02 08:00', '2026-01-05 08:00'), 'SS from P': done34('2026-01-02 08:00', '2026-01-05 08:00'),
+        }), JSON.stringify(d34));
+    // LE-35, rule 9 (LPL3): L2 has no successor and is done at the data date on
+    // its network links (SS from A), but FF from L1 (B's finish, Fri 17:00)
+    // carries its finish on: under way from the data date, no late finish
+    // stored, its float the 40 h from Fri 17:00 back to the data date
+    const r35 = run([loe('L1'), loe('L2')], [rel('A', 'L1', 'SS'), rel('A', 'L2', 'SS'), rel('L1', 'B', 'FF'),
+        rel('L1', 'L2', 'FF')]);
+    check('LE-35: no successor, done on its network links, FF from L1 carries it on: under way from the data date, float -40 h',
+        pick(le(r35, 'L2'), S8.concat(['early_start_dt', 'early_finish_dt', 'late_start_dt', 'late_finish_dt', 'tf_hours',
+            'critical'])) === JSON.stringify(['started', '2026-01-05 08:00', null, 'no successor', '2026-01-05 08:00',
+            '2026-01-09 17:00', '2026-01-05 08:00', null, -40, true]) &&
+        pick(le(r35, 'L1'), ['status', 'late_finish_dt', 'tf_hours']) === JSON.stringify(['not_started', '2026-01-09 17:00', 0]),
+        JSON.stringify([le(r35, 'L1'), le(r35, 'L2')]));
+    // LE-36: what is still not followed, and why: a level of effort finished
+    // at the data date before a start link from another is read (not measured),
+    // two levels of effort linked in a loop, a WBS summary, a code not handed in
+    const r36 = run([loe('L1'), loe('L2')], [rel('A', 'L1', 'SS'), rel('L1', 'A', 'FF'), rel('L1', 'L2', 'FS')]);
+    const r36b = run([loe('L1'), loe('L2'), { code: 'W', task_type: 'TT_WBS', duration_days: 0 }],
+        [rel('A', 'L1', 'SS'), rel('L1', 'L2', 'FS'), rel('L2', 'L1', 'FS'), rel('L1', 'B', 'FF'), rel('L2', 'B', 'FF'),
+            rel('W', 'L1', 'FS'), rel('L2', 'ZZ', 'FS')]);
+    const nf = (x) => x.links_not_followed.map((y) => [y.from_code, y.to_code, y.type, y.reason]);
+    check('LE-36: the links not followed, each with its reason',
+        JSON.stringify(nf(le(r36, 'L2'))) === JSON.stringify([['L1', 'L2', 'FS', 'it has no successor and finished at ' +
+            'the data date on its links to network work, which P6 reads first']]) && le(r36, 'L2').status === 'complete' &&
+        JSON.stringify(nf(le(r36b, 'L1'))) === JSON.stringify([['L2', 'L1', 'FS', 'the levels of effort it joins are linked in a loop'],
+            ['W', 'L1', 'FS', 'the other end is a WBS summary']]) &&
+        JSON.stringify(nf(le(r36b, 'L2'))) === JSON.stringify([['L2', 'ZZ', 'FS', 'the other end is not an activity handed in'],
+            ['L2', 'L1', 'FS', 'the levels of effort it joins are linked in a loop']]) &&
+        // in the loop, L1 (first in the file) is dated first: L2 follows its FS (Mon 12 Jan)
+        le(r36b, 'L2').early_start_dt === '2026-01-12 08:00',
+        JSON.stringify([le(r36, 'L2'), le(r36b, 'L1'), le(r36b, 'L2')]));
 }
 
 // ============================================================================

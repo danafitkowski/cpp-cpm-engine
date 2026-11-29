@@ -3876,38 +3876,58 @@ function _hrWorkingDays(minutes, hpd) {
     return Math.abs(v - r) < 1e-9 ? r : _roundHalfUpTo(v, 4);
 }
 
-// LE (level of effort, v2.10.21; its actual dates, round 4, v2.10.22) — the dates P6 gives a level of
-// effort, after the hours pass and on its instants. The network leaves every
-// TT_LOE out (v2.9.42), so a level of effort never drives the critical path or
-// the project finish; P6 derives its dates from the activities it is linked to:
+// LE (level of effort, v2.10.21; its actual dates, round 4, v2.10.22; the links
+// rounds 5 and 6 measured, v2.10.23) — the dates P6 gives a level of effort,
+// after the hours pass and on its instants. The network leaves every TT_LOE out
+// (v2.9.42), so a level of effort never drives the critical path or the project
+// finish; P6 derives its dates from the activities it is linked to:
 //   actual dates  (round 4) P6 sets them itself at the F9 from the progress
-//           of the work it is linked to, whatever the file says: under way
-//           from the earliest of its SS predecessors' actual starts and its
+//           of the network work it is linked to, whatever the file says: under
+//           way from the earliest of its SS predecessors' actual starts and its
 //           completed FS predecessors' actual finishes, each lag walked on
 //           (no lag: that instant), when that falls by the data date;
 //           finished once every finish link is dated, at the latest of them,
 //           never before its start and by the data date (f9Actuals); with
 //           no link that starts it, or handed in finished, the dates it is
 //           handed stand;
+//   no successor  (round 6) with no successor link of any kind (to network
+//           work, another level of effort or a WBS summary, finished or not)
+//           and its finish on its links to network work by the data date, P6
+//           finishes it at the F9: actual finish the data date, actual start
+//           from its links or as handed, else the data date (actual_from 'no
+//           successor'). P6 decides this before it reads links from other
+//           levels of effort: a later finish from one of them leaves it under
+//           way, its late start at the data date and no late finish stored
+//           (P6 probe LPL3);
 //   start   the earliest of its predecessors' SS (their start) and FS (their
-//           finish) bounds, each lag walked on the lag calendar, at the next
+//           finish) bounds, lag walked on, and (round 5) of its SS successors'
+//           starts and SF successors' finishes, lag walked back; at the next
 //           opening of its own calendar and never before the data date; work
 //           under way restarts at the data date;
 //   finish  the latest of its successors' FF (their finish) and FS (their
 //           start) bounds, lag walked back, and of its FF predecessors'
-//           finishes, lag walked on; at the close of its own calendar and never
-//           before its start (no bound at all: the finish is the start);
+//           finishes and (round 5) SF predecessors' starts, lag walked on; at
+//           the close of its own calendar and never before its start (no bound
+//           at all: the finish is the start);
 //   late finish  the same bounds on the late dates (an FS successor under way
 //           read at its actual start); with none, the latest late finish of the
 //           network;
 //   late start  (round 2) the earliest of its predecessors' late bounds (SS:
-//           their late start; FS: their late finish), lag walked on, at the next
-//           opening of its own calendar and never after its late finish; with
-//           none, its late finish. A completed predecessor lends the late date
-//           P6 gives completed work (doneLate, less the lag remaining at the
-//           data date), or on an FS its actual finish unless it is a start
-//           milestone; under progress override, nothing, and (round 3) a
-//           predecessor under way lends no SS bound to an LOE under way;
+//           their late start; FS: their late finish), lag walked on, and (round
+//           5) of its SS successors' late starts and SF successors' late
+//           finishes, lag walked back, at the next opening of its own calendar
+//           and never after its late finish; with none, its late finish. A
+//           completed predecessor lends the late date P6 gives completed work
+//           (doneLate, less the lag remaining at the data date), or on an FS its
+//           actual finish unless it is a start milestone; under progress
+//           override, nothing, and (round 3) a predecessor under way lends no SS
+//           bound to an LOE under way;
+//   another level of effort  (round 5) a link between two is followed in the
+//           order P6 dates them, the one before first: it lends its early dates
+//           to the start and finish of the one after (FS, SS, FF, SF as above),
+//           and the one after lends its late dates to the late finish and late
+//           start of the one before; the one before lends nothing to the late
+//           start of the one after (P6 probe LPL2). Row order does not matter;
 //   total float  by the float type: finish float under FT_FF and FT_Start,
 //           start float under FT_SS, the smaller under FT_Min (round 3: finish
 //           float for one under way under progress override); critical at or
@@ -3919,14 +3939,23 @@ function _hrWorkingDays(minutes, hpd) {
 // projects whose resource dependent work P6's F9 resized. On the input P6
 // scheduled from (held-out sets H8 to H30) every LOE takes the status and
 // actual dates P6 gave it at the F9 (278 of 278) and all 271 unfinished LOE
-// match on all five. A lag in days is first converted to hours on
-// the predecessor's calendar, as the hours pass converts it. A link that is not
-// followed is named in links_not_followed with the reason: the other end is a
-// level of effort or a WBS summary, the type has no measured rule (an SF, or an
-// SS from the level of effort), or the other end carries no date. A level of
-// effort whose code another activity also carries is not dated, and a WARN
-// names it. From an XER, getLevelOfEffort() (LF, v2.10.23) hands back the rows
-// and links parseXER leaves out. Python paired site: cpm._level_of_effort_pass.
+// match on all five. On 44 synthetic P6 probe projects built for the links and
+// shapes above (rounds 5 and 6, P6 Professional 23.12.1, 28 and 29-Nov-2026)
+// every activity matches P6. Not measured: an SS or SF out of a level of effort
+// to work already started, an SF into it from work already started, a link
+// from another level of effort that is under way, and a level of effort with
+// no successor whose start or finish comes only from another level of effort.
+// A lag in days is first converted to hours on the predecessor's calendar, as
+// the hours pass converts it. A link that is not followed is named in
+// links_not_followed with the reason: the other end is a WBS summary, a level
+// of effort that is not dated, outside the network or not an activity handed
+// in; the two levels of effort it
+// joins are linked in a loop; the level of effort finished at the data date
+// before the link was read; the type has no measured rule; or the other end
+// carries no date. A level of effort whose code another activity also carries
+// is not dated, and a WARN names it. From an XER, getLevelOfEffort() (LF,
+// v2.10.23) hands back the rows and links parseXER leaves out. Python paired
+// site: cpm._level_of_effort_pass.
 function _levelOfEffortPass(activities, relationships, nodes, hours, p) {
     const loe = new Map();
     const seen = new Map();
@@ -4131,8 +4160,80 @@ function _levelOfEffortPass(activities, relationships, nodes, hours, p) {
         const f = Math.max(hi(fi), s);
         return [s, f > dd ? null : f];
     };
-    const out = {};
-    for (const [code, a] of loe) {
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const TYPES = ['SS', 'FS', 'FF', 'SF'];
+    // each level of effort's links in file order, as [link, from, to, other
+    // end, type]; and which of them has a successor of any kind (LE round 6:
+    // one that is a level of effort, a WBS summary or finished work counts)
+    const linksOf = new Map();
+    for (const c of loe.keys()) linksOf.set(c, []);
+    const hasSucc = new Set();
+    for (const r of relationships || []) {
+        if (!r) continue;
+        const fc = String(r.from_code === null || r.from_code === undefined ? '' : r.from_code).trim();
+        const tc = String(r.to_code === null || r.to_code === undefined ? '' : r.to_code).trim();
+        if (fc === tc) continue;
+        const rt = String(r.type || 'FS').toUpperCase().replace('PR_', '');
+        if (loe.has(fc)) {
+            linksOf.get(fc).push([r, fc, tc, tc, rt]);
+            hasSucc.add(fc);
+        }
+        if (loe.has(tc)) linksOf.get(tc).push([r, fc, tc, fc, rt]);
+    }
+    // why a link to an end outside the network, and not a dated level of
+    // effort, is not followed (the first row that carries the code says)
+    const rowType = new Map();
+    for (const a of activities || []) {
+        if (!a) continue;
+        const c = String(a.code === null || a.code === undefined ? '' : a.code).trim();
+        let tt = a.task_type;
+        if (tt === null || tt === undefined) tt = a.taskType;
+        if (c && !rowType.has(c)) rowType.set(c, String(tt || '').trim());
+    }
+    const outside = (other) => {
+        if (!rowType.has(other)) return 'the other end is not an activity handed in';
+        const t = rowType.get(other);
+        if (t === 'TT_WBS') return 'the other end is a WBS summary';
+        if (t === 'TT_LOE') return 'the other end is a level of effort that is not dated';
+        return 'the other end is not in the network';
+    };
+    // LE round 5, rule 5: P6 dates a level of effort after the levels of effort
+    // before it (its predecessors among them), so each is dated in that order;
+    // ones linked in a loop come last, in file order
+    const order = [];
+    {
+        const indeg = new Map();
+        const next = new Map();
+        for (const c of loe.keys()) {
+            indeg.set(c, 0);
+            next.set(c, []);
+        }
+        for (const [c, ls] of linksOf) {
+            for (const [, fc, , other] of ls) {
+                if (fc === c && loe.has(other) && !has(nodes, other)) {
+                    next.get(c).push(other);
+                    indeg.set(other, indeg.get(other) + 1);
+                }
+            }
+        }
+        const q = [];
+        for (const c of loe.keys()) if (indeg.get(c) === 0) q.push(c);
+        for (let i = 0; i < q.length; i++) {
+            order.push(q[i]);
+            for (const t of next.get(q[i])) {
+                indeg.set(t, indeg.get(t) - 1);
+                if (indeg.get(t) === 0) q.push(t);
+            }
+        }
+        const placed = new Set(order);
+        for (const c of loe.keys()) if (!placed.has(c)) order.push(c);
+    }
+    const NO_TYPE = 'no measured P6 rule dates a level of effort through this type';
+    const LOOP = 'the levels of effort it joins are linked in a loop';
+    const state = new Map();
+    // the early dates, in that order
+    for (const code of order) {
+        const a = loe.get(code);
         const cid = a.clndr_id || projectCalendar;
         const cal = calOf(cid);
         let aS = _hrParseInstant(a.actual_start || null);
@@ -4145,7 +4246,7 @@ function _levelOfEffortPass(activities, relationships, nodes, hours, p) {
         // a level of effort handed in finished keeps its dates: on 171 of the
         // 453 finished LOE in P6's database the links would not give its status
         // or dates (links and neighbours changed after it finished), which fits
-        // P6 leaving finished work alone; no input file shows it either way
+        // P6 leaving finished work alone; P6 probes LPF1 to LPF3 confirm it
         const [f9S, f9F] = aF === null ? f9Actuals(code, cid) : [null, null];
         if (f9S !== null) {
             // the links set both dates, as P6 does (a handed start moves: 30
@@ -4159,23 +4260,39 @@ function _levelOfEffortPass(activities, relationships, nodes, hours, p) {
                 status: 'complete', early_start_dt: fmt(aS), early_finish_dt: fmt(aF), late_finish_dt: fmt(aF),
                 tf_hours: null, tf_working_days: null, critical: false,
             });
-            out[code] = rec;
+            state.set(code, { cid, rec, done: true, late: true, s: aS, f: aF, ls: aS, lf: aF });
             continue;
         }
         const starts = [];
         const fins = [];
         const lfins = [];
         const lstarts = [];
-        for (const r of relationships || []) {
-            if (!r) continue;
-            const fc = String(r.from_code === null || r.from_code === undefined ? '' : r.from_code).trim();
-            const tc = String(r.to_code === null || r.to_code === undefined ? '' : r.to_code).trim();
-            if ((fc !== code && tc !== code) || fc === tc) continue;
-            const other = tc === code ? fc : tc;
-            const rt = String(r.type || 'FS').toUpperCase().replace('PR_', '');
-            if (!Object.prototype.hasOwnProperty.call(nodes, other)) {
-                rec.links_not_followed.push({ from_code: fc, to_code: tc, type: rt,
-                    reason: 'the other end is a level of effort or a WBS summary' });
+        const loeStarts = [];
+        const loeFins = [];
+        for (const [r, fc, tc, other, rt] of linksOf.get(code)) {
+            if (!has(nodes, other)) {
+                if (!loe.has(other)) {
+                    rec.links_not_followed.push({ from_code: fc, to_code: tc, type: rt, reason: outside(other) });
+                    continue;
+                }
+                // a level of effort after it lends its late dates, below
+                if (tc !== code) continue;
+                // LE round 5, rule 5 (LPL1 to LPL4): a level of effort before it
+                // bounds its start (SS: its start; FS: its finish) or its finish
+                // (FF: its finish; SF: its start), lag walked on
+                const o = state.get(other);
+                let why = null;
+                if (!TYPES.includes(rt)) why = NO_TYPE;
+                else if (!o) why = LOOP;
+                else {
+                    const at = rt === 'SS' || rt === 'SF' ? o.s : o.f;
+                    if (at === null) why = 'the other end carries no date';
+                    else {
+                        (rt === 'SS' || rt === 'FS' ? loeStarts : loeFins).push([fc, tc, rt,
+                            walkOn(at, lagMinutes(r, o.cid), lagCal(o.cid, cid))]);
+                    }
+                }
+                if (why !== null) rec.links_not_followed.push({ from_code: fc, to_code: tc, type: rt, reason: why });
                 continue;
             }
             const oCid = (byCode.get(other) || {}).clndr_id || projectCalendar;
@@ -4207,13 +4324,18 @@ function _levelOfEffortPass(activities, relationships, nodes, hours, p) {
                         } else lat = _hrParseInstant(rt === 'SS' ? on.late_start_dt : on.late_finish_dt);
                         if (lat !== null) lstarts.push(walkOn(lat, m, c));
                     }
-                } else if (rt === 'FF') {
-                    if (f === null) why = 'the other end carries no date';
+                } else if (rt === 'FF' || rt === 'SF') {
+                    // LE round 5, rule 4 (LPS3, LPS4): an SF bounds its finish by the
+                    // predecessor's start and its late finish by its late start, as an
+                    // FF does by the predecessor's finish and late finish
+                    const at = rt === 'FF' ? f : s;
+                    const late = rt === 'FF' ? lf : ls;
+                    if (at === null) why = 'the other end carries no date';
                     else {
-                        fins.push(walkOn(f, m, c));
-                        if (lf !== null) lfins.push(walkOn(lf, m, c));
+                        fins.push(walkOn(at, m, c));
+                        if (late !== null) lfins.push(walkOn(late, m, c));
                     }
-                } else why = 'no measured P6 rule dates a level of effort through this type';
+                } else why = NO_TYPE;
             } else {
                 // LOE -> other
                 const c = lagCal(cid, oCid);
@@ -4226,20 +4348,101 @@ function _levelOfEffortPass(activities, relationships, nodes, hours, p) {
                         fins.push(walkBack(at, m, c));
                         if (late !== null) lfins.push(walkBack(late, m, c));
                     }
-                } else why = 'no measured P6 rule dates a level of effort through this type';
+                } else if (rt === 'SS' || rt === 'SF') {
+                    // LE round 5, rules 2 and 3 (LPS1, LPS1B, LPS2, LPS5, LPS5B,
+                    // LPS6): an SS out of it bounds its start by the successor's start
+                    // and its late start by the successor's late start; an SF, by the
+                    // successor's finish and late finish; lag walked back. With no
+                    // predecessor the successor sets the start, not the data date.
+                    const at = rt === 'SS' ? s : f;
+                    const late = rt === 'SS' ? ls : lf;
+                    if (at === null) why = 'the other end carries no date';
+                    else {
+                        starts.push(walkBack(at, m, c));
+                        if (late !== null) lstarts.push(walkBack(late, m, c));
+                    }
+                } else why = NO_TYPE;
             }
             if (why !== null) rec.links_not_followed.push({ from_code: fc, to_code: tc, type: rt, reason: why });
         }
         const floor = cal.nextWork(dd);
-        let es;
-        if (aS !== null) es = floor;
-        else es = starts.length ? Math.max(cal.nextWork(lo(starts)), floor) : floor;
-        const ef = fins.length ? Math.max(es, cal.prevWorkEnd(hi(fins))) : es;
-        const lf = lfins.length ? cal.prevWorkEnd(hi(lfins)) : netLf;
-        // late start (LE round 2): the earliest predecessor late bound at the next
-        // opening of its own calendar, never after its late finish; none: its late finish
-        let ls = null;
-        if (lf !== null) ls = lstarts.length ? Math.min(cal.nextWork(lo(lstarts)), lf) : lf;
+        const startAt = (xs) => (aS !== null ? floor : (xs.length ? Math.max(cal.nextWork(lo(xs)), floor) : floor));
+        const finishAt = (e, xs) => (xs.length ? Math.max(e, cal.prevWorkEnd(hi(xs))) : e);
+        let es = startAt(starts);
+        let ef = finishAt(es, fins);
+        let pinned = false;
+        if (!hasSucc.has(code) && dd !== null && ef <= dd && (aS === null || aS <= dd)) {
+            // LE round 6, rule 8 (LQN1 to LQN16, LPN1): with no successor and its
+            // finish on its links to network work by the data date, P6 finishes
+            // it at the F9: actual finish the data date, actual start from its
+            // links or as handed, else the data date
+            if (aS === null) aS = dd;
+            for (const [fc, tc, rt] of loeStarts) {
+                rec.links_not_followed.push({ from_code: fc, to_code: tc, type: rt,
+                    reason: 'it has no successor and finished at the data date on its links to network work, ' +
+                        'which P6 reads first' });
+            }
+            const f = finishAt(dd, loeFins.map((x) => x[3]));
+            if (f <= dd) {
+                Object.assign(rec, {
+                    actual_from: 'no successor', actual_start: fmt(aS), actual_finish: fmt(dd), status: 'complete',
+                    early_start_dt: fmt(aS), early_finish_dt: fmt(dd), late_finish_dt: fmt(dd),
+                    tf_hours: null, tf_working_days: null, critical: false,
+                });
+                state.set(code, { cid, rec, done: true, late: true, s: aS, f: dd, ls: aS, lf: dd });
+                continue;
+            }
+            // rule 9 (LPL3): a later finish from a level of effort before it
+            // reopens it, under way, its late dates left at the data date
+            Object.assign(rec, { actual_from: 'no successor', actual_start: fmt(aS) });
+            es = floor;
+            ef = Math.max(es, f);
+            pinned = true;
+        } else {
+            es = startAt(starts.concat(loeStarts.map((x) => x[3])));
+            ef = finishAt(es, fins.concat(loeFins.map((x) => x[3])));
+        }
+        state.set(code, { cid, cal, rec, done: false, late: false, aS, es, ef, s: aS !== null ? aS : es, f: ef,
+            lstarts, lfins, pinned, ls: null, lf: null });
+    }
+    // the late dates, in the reverse order: a level of effort after it lends
+    // its late dates (FS: its late start; FF: its late finish) to its late
+    // finish, and (SS, SF) to its late start; one before it lends nothing to
+    // its late start (LPL2)
+    for (let i = order.length - 1; i >= 0; i--) {
+        const code = order[i];
+        const x = state.get(code);
+        if (x.done) continue;
+        const { cal, rec, cid, es, ef } = x;
+        let lf;
+        let ls;
+        if (x.pinned) {
+            lf = dd;
+            ls = dd;
+        } else {
+            const lstarts = x.lstarts.slice();
+            const lfins = x.lfins.slice();
+            for (const [r, fc, tc, other, rt] of linksOf.get(code)) {
+                if (fc !== code || has(nodes, other) || !loe.has(other)) continue;
+                const o = state.get(other);
+                let why = null;
+                if (!TYPES.includes(rt)) why = NO_TYPE;
+                else if (!o.late) why = LOOP;
+                else {
+                    const at = rt === 'FS' || rt === 'SS' ? o.ls : o.lf;
+                    if (at !== null) {
+                        (rt === 'FS' || rt === 'FF' ? lfins : lstarts).push(walkBack(at, lagMinutes(r, cid),
+                            lagCal(cid, o.cid)));
+                    }
+                }
+                if (why !== null) rec.links_not_followed.push({ from_code: fc, to_code: tc, type: rt, reason: why });
+            }
+            lf = lfins.length ? cal.prevWorkEnd(hi(lfins)) : netLf;
+            // late start (LE round 2): the earliest late bound at the next opening
+            // of its own calendar, never after its late finish; none: its late finish
+            ls = null;
+            if (lf !== null) ls = lstarts.length ? Math.min(cal.nextWork(lo(lstarts)), lf) : lf;
+        }
         // `|| 0` keeps a zero float from printing as -0 where Python prints 0
         const tfFin = lf === null ? null : ((lf >= ef ? cal.between(ef, lf) : -cal.between(lf, ef)) || 0);
         const tfStart = ls === null ? null : ((ls >= es ? cal.between(es, ls) : -cal.between(ls, es)) || 0);
@@ -4248,19 +4451,27 @@ function _levelOfEffortPass(activities, relationships, nodes, hours, p) {
         // level of effort under way carries its finish float under progress override
         let tfMin;
         if (floatType === 'FT_SS') tfMin = tfStart;
-        else if (floatType === 'FT_Min' && !(p.scheduleMode === 'progress_override' && aS !== null)) {
+        else if (floatType === 'FT_Min' && !(p.scheduleMode === 'progress_override' && x.aS !== null)) {
             tfMin = (tfFin === null || tfStart === null) ? null : Math.min(tfFin, tfStart);
         } else tfMin = tfFin;
+        // rule 9 (LPL3): P6 stores no late finish on one it reopened, as on
+        // finished work; its remaining late finish, the data date, gives the float
         Object.assign(rec, {
-            status: aS !== null ? 'started' : 'not_started',
-            early_start_dt: fmt(es), early_finish_dt: fmt(ef), late_start_dt: fmt(ls), late_finish_dt: fmt(lf),
+            status: x.aS !== null ? 'started' : 'not_started',
+            early_start_dt: fmt(es), early_finish_dt: fmt(ef), late_start_dt: fmt(ls),
+            late_finish_dt: x.pinned ? null : fmt(lf),
             remaining_hours: Math.round(cal.between(es, ef) / 60 * 1e4) / 1e4,
             tf_hours: tfMin === null ? null : Math.round(tfMin / 60 * 1e4) / 1e4,
             tf_working_days: tfMin === null ? null : _hrWorkingDays(tfMin, hpdOf(cid)),
             critical: tfMin !== null && tfMin <= 0,
         });
-        out[code] = rec;
+        // as a network activity is read: one under way at its actual start
+        x.late = true;
+        x.ls = x.aS !== null ? x.aS : ls;
+        x.lf = lf;
     }
+    const out = {};
+    for (const code of loe.keys()) out[code] = state.get(code).rec;
     return { applied: true, activities: out, float_type: floatType };
 }
 
