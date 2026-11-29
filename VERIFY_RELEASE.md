@@ -29,8 +29,8 @@ What it does **not** prove: that the engine produces correct CPM dates for every
 | Item | Value |
 |---|---|
 | Tag | `v2.10.23` |
-| Commit SHA | the content commit the `v2.10.23` tag names, recorded with the verify run and the Rekor entry in [`release-evidence/v2.10.23/`](release-evidence/v2.10.23/) once the tag is cut |
-| Release date | 2026-11-28 |
+| Commit SHA | `6e27aacde28858493b960def874eabb8bc16781b` (the content commit the `v2.10.23` tag names; verify run 46255345019, Rekor logIndex 4176138373, in [`release-evidence/v2.10.23/`](release-evidence/v2.10.23/)) |
+| Release date | 2026-11-29 |
 | Engine source | `cpm-engine.js` |
 | Engine SHA-256 | computed at attestation time; mirrored in the per-release `release-evidence/v<TAG>/cpm-engine.js.sha256` (the top-level `cpm-engine.js.sha256` is **gitignored** per `scripts/attestation.js` — it is a per-machine regenerated artifact, not a committed pin). |
 | Python reference | `python_reference/cpm.py`, with the hours pass's `python_reference/cpm_minutes.py` and `python_reference/cpm_hours.py` (SHA-256 pinned in `python_reference/README.md` and recorded in the witness) |

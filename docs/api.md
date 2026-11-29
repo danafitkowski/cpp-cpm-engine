@@ -305,7 +305,7 @@ below, which schedules those lags to the minute; the alert is then an INFO.
 > handed_actual_start, handed_actual_finish, status ('not_started' | 'started' |
 > 'complete'), early_start_dt, early_finish_dt, late_start_dt, late_finish_dt,
 > remaining_hours, tf_hours, tf_working_days, critical, links_not_followed}`;
-> `actual_start`, `actual_finish` and `status` are the ones P6 sets (v2.10.22), the handed
+> `actual_start`, `actual_finish` and `status` are the ones P6 sets (since v2.10.22), the handed
 > dates beside them. A link it
 > does not follow is named in `links_not_followed` with the reason (the other end is a WBS
 > summary, a level of effort that is not dated, outside the network or not handed in; the
