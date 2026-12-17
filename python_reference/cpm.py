@@ -3099,6 +3099,7 @@ def compute_cpm(activities, relationships, data_date='', cal_map=None,
     dd_num = _instant_of(data_date) if data_date else 0
     cal_map = cal_map or {}
     alerts = _AlertList()
+    loe_checks = []
     # FP (19-Oct-2026) — "Calculate multiple float paths": True or 'Y', as the
     # JS engine reads opts.multipleFloatPaths
     _multiple_float_paths = multiple_float_paths is True or multiple_float_paths == 'Y'
@@ -3221,9 +3222,6 @@ def compute_cpm(activities, relationships, data_date='', cal_map=None,
             })
             alerts.append({
                 'severity': 'ALERT',
-                # Reuses Section D parseXER's existing 'task-dropped'
-                # context: identical policy, identical hazard, already a
-                # member of FATAL_STRICT_CONTEXTS on the JS side.
                 'context': 'task-dropped',
                 'message': (
                     'Activity %s has task_type=%s (%s); excluded from the CPM '
@@ -3234,6 +3232,8 @@ def compute_cpm(activities, relationships, data_date='', cal_map=None,
                        'level of effort' if _tt == 'TT_LOE' else 'WBS summary')
                 ),
             })
+            if _tt == 'TT_LOE':
+                loe_checks.append((alerts[-1], code, None, None, None))
             continue
         try:
             if float(a.get('successors_left_out') or 0) > 0:
@@ -3577,6 +3577,8 @@ def compute_cpm(activities, relationships, data_date='', cal_map=None,
                 'context': 'dangling-rel',
                 'message': 'Dropped relationship %s->%s %s: endpoint(s) not in node set' % (fc, tc, rtype),
             })
+            if (r.get('type') or 'FS').upper() in _VALID_REL_TYPES and (fc in _oc_excluded or tc in _oc_excluded):
+                loe_checks.append((alerts[-1], None, fc, tc, rtype))
             continue
         rec = {'from_code': fc, 'to_code': tc, 'type': rtype, 'lag_days': lag}
         pred_map[tc].append(rec)
@@ -6458,6 +6460,21 @@ def compute_cpm(activities, relationships, data_date='', cal_map=None,
         activities, relationships, nodes, _hours, data_date=data_date, cal_map=cal_map,
         project_calendar=project_calendar, relationship_lag_calendar=relationship_lag_calendar, alerts=alerts,
         float_type=_float_type, schedule_mode=schedule_mode)
+    # Mirror computeCPM: retain fatal contexts for unresolved rows and links.
+    if _loe.get('applied') and loe_checks:
+        dated = {c for c, row in _loe['activities'].items()
+                 if row.get('early_start_dt') and row.get('early_finish_dt')}
+        skipped = {(link['from_code'], link['to_code']) for row in _loe['activities'].values()
+                   for link in row['links_not_followed']}
+        for alert, code, fc, tc, rt in loe_checks:
+            if code in dated:
+                message = 'Activity %s dated separately from the CPM network.' % code
+            elif ((fc in dated or tc in dated) and (fc in dated or fc in nodes)
+                  and (tc in dated or tc in nodes) and (fc, tc) not in skipped):
+                message = 'Relationship %s->%s %s belongs to the level of effort pass.' % (fc, tc, rt)
+            else:
+                continue
+            alert.update(context='loe-separate', severity='INFO', message=message)
     if _hours.get('applied') and _hours.get('driver_withheld'):
         # DG (v2.10.16): say which activities lost their driving
         # predecessor to the check in _hours_pass, and why. JS paired site:

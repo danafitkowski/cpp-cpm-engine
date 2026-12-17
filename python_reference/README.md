@@ -200,7 +200,7 @@ have been applied:
 ## SHA-256 Pin
 
 ```
-cpm.py          SHA-256:  548a66625f6a5bb26ef151651490b4109e9e5e6b3f2c128f2efa7e0040ef1c8c
+cpm.py          SHA-256:  084612cd01e0d81cc77709c782a9d12f2e75c8a88442d13cfc2d2a875c17c795
 cpm_minutes.py  SHA-256:  7e0619baa016225adaccd88c25b7e3b7df1ed12e862cf7b3d176249e303af03d
 cpm_hours.py    SHA-256:  05f43718388bc51b7c906bde4c0119c9d57131639c1afa3022a3eadc3624e605
 
@@ -998,8 +998,8 @@ Expected output (Node 18+, Python 3.8+):
 
 ```
 Python reference: <repo>/python_reference/cpm.py
-  bytes: 371879
-  sha-256:  548a66625f6a5bb26ef151651490b4109e9e5e6b3f2c128f2efa7e0040ef1c8c
+  bytes: 372947
+  sha-256:  084612cd01e0d81cc77709c782a9d12f2e75c8a88442d13cfc2d2a875c17c795
 --- F1 -- A->B->C linear, no cal ---
   PASS  project_finish_num
   PASS  project_finish

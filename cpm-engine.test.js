@@ -14345,6 +14345,32 @@ console.log('\n=== HR — the hours engine (12-Oct) ===');
         snap(base) === snap(r1) && base.projectFinish === r1.projectFinish &&
         JSON.stringify(Array.from(base.criticalCodes).sort()) === JSON.stringify(Array.from(r1.criticalCodes).sort()) &&
         !Object.prototype.hasOwnProperty.call(r1.nodes, 'L'));
+    // Strict mode accepts only resolved LOE rows and links. No overrides.
+    const strictLOE = { forensic_strict: true };
+    const support = [rel('A', 'L', 'SS'), rel('L', 'B', 'FF')];
+    const strictResult = run([loe('L')], support, strictLOE);
+    check('LE strict: dated separately, same dates and network, three INFO notices',
+        JSON.stringify(le(strictResult)) === JSON.stringify(le(r1)) &&
+        strictResult.projectFinish === base.projectFinish && snap(strictResult) === snap(base) &&
+        strictResult.alerts.filter(a => a.context === 'loe-separate' && a.severity === 'INFO').length === 3);
+    const strictFailure = (rows, links, opts) => {
+        try { run(rows, links, Object.assign({}, strictLOE, opts)); }
+        catch (err) {
+            if (err.code !== 'STRICT_FORENSIC_VIOLATION') throw err;
+            return err.context;
+        }
+        return null;
+    };
+    check('LE strict: missing endpoint on LOE remains fatal',
+        strictFailure([loe('L')], support.concat(rel('L', 'MISSING'))) === 'dangling-rel');
+    check('LE strict: unrelated dangling link remains fatal',
+        strictFailure([loe('L')], support.concat(rel('MISSING', 'B'))) === 'dangling-rel');
+    check('LE strict: WBS exclusion remains fatal',
+        strictFailure([loe('L'), act('W', 0, { task_type: 'TT_WBS' })], support) === 'task-dropped');
+    check('LE strict: duplicate LOE code remains fatal',
+        strictFailure([loe('L'), loe('L')], support) === 'task-dropped');
+    check('LE strict: unavailable hours pass retains the exclusion',
+        strictFailure([loe('L')], support, { dataDate: '' }) === 'task-dropped');
     const r9 = run([loe('L'), loe('L2')], [rel('A', 'L', 'SS'), rel('L', 'L2', 'FF'), rel('L2', 'B', 'FF')]);
     // LE round 5, rule 5: a link between two levels of effort is followed: L2's
     // finish from L's (FF), L's late finish from L2's (B's, Fri 17:00)

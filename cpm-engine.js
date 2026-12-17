@@ -4842,6 +4842,7 @@ function computeCPM(activities, relationships, opts) {
     // such links (successors_left_out). P6 counts a successor that is level
     // of effort or a WBS summary when it decides whether work is open-ended,
     // though neither bounds it (ZZ-CPP-OER / -OEP / -OEL E2, E2B, E2C, E3).
+    const loeChecks = [];
     const _ocLinked = new Set();
     const nodeCodesOrdered = [];
     // v2.9.20 A16-M4 — empty schedule alert. Returning an empty result
@@ -4911,12 +4912,6 @@ function computeCPM(activities, relationships, opts) {
             });
             alerts.push({
                 severity: 'ALERT',
-                // Reuses Section D parseXER's existing 'task-dropped'
-                // context: identical policy, identical hazard, already a
-                // member of FATAL_STRICT_CONTEXTS, so a court-grade run
-                // now stops on an LOE bar instead of silently letting it
-                // drive. Overridable with a written rationale like any
-                // other fatal context.
                 context: 'task-dropped',
                 message: 'Activity ' + code + ' has task_type=' + _tt + ' (' +
                     ((_tt === 'TT_LOE') ? 'level of effort' : 'WBS summary') +
@@ -4925,6 +4920,7 @@ function computeCPM(activities, relationships, opts) {
                     'path or the project finish date. Relationships touching ' +
                     'it are dropped with it.',
             });
+            if (_tt === 'TT_LOE') loeChecks.push({ alert: alerts[alerts.length - 1], code });
             continue;
         }
         if (Number(a.successors_left_out) > 0) _ocLinked.add(code);
@@ -5335,6 +5331,9 @@ function computeCPM(activities, relationships, opts) {
                 message: 'Dropped relationship ' + fc + '->' + tc + ' ' + rtype +
                     ': endpoint(s) not in node set',
             });
+            if (VALID_REL_TYPES.includes(_rtypeRaw) && (_ocExcluded.has(fc) || _ocExcluded.has(tc))) {
+                loeChecks.push({ alert: alerts[alerts.length - 1], fc, tc, rtype });
+            }
             continue;
         }
         const rec = { from_code: fc, to_code: tc, type: rtype, lag_days: lag };
@@ -8620,6 +8619,29 @@ function computeCPM(activities, relationships, opts) {
             opts.sched_calendar_on_relationship_lag || 'successor',
         floatType: _floatType, scheduleMode: _scheduleMode,
     });
+    // Only the completed LOE pass can distinguish a separately dated activity
+    // from a real omission. Keep the original alerts on every unresolved row.
+    if (_loe.applied && loeChecks.length) {
+        const dated = new Set();
+        const skipped = new Set();
+        for (const [code, row] of Object.entries(_loe.activities)) {
+            if (row.early_start_dt && row.early_finish_dt) dated.add(code);
+            for (const link of row.links_not_followed) {
+                skipped.add(JSON.stringify([link.from_code, link.to_code]));
+            }
+        }
+        const known = c => dated.has(c) || Object.prototype.hasOwnProperty.call(nodes, c);
+        for (const { alert, code, fc, tc, rtype } of loeChecks) {
+            if (dated.has(code)) {
+                alert.message = 'Activity ' + code + ' dated separately from the CPM network.';
+            } else if ((dated.has(fc) || dated.has(tc)) && known(fc) && known(tc) &&
+                       !skipped.has(JSON.stringify([fc, tc]))) {
+                alert.message = 'Relationship ' + fc + '->' + tc + ' ' + rtype + ' belongs to the level of effort pass.';
+            } else continue;
+            alert.context = 'loe-separate';
+            alert.severity = 'INFO';
+        }
+    }
     if (_hours.applied && _hours.driver_withheld.length) {
         // DG (v2.10.16): say which activities lost their driving
         // predecessor to the check in _hoursPass, and why. Python paired site:
@@ -8663,7 +8685,7 @@ function computeCPM(activities, relationships, opts) {
         alerts,
         // v2.9.42 — every activity dropped by the TT_LOE / TT_WBS task-type
         // rule, enumerated in input order. Programmatic companion to the
-        // 'task-dropped' ALERTs so a caller can reconcile its own
+        // exclusion notices so a caller can reconcile its own
         // activity count against the network the engine actually solved.
         excluded_by_task_type: excludedByTaskType,
         excludedByTaskType,
