@@ -160,8 +160,8 @@ leaves a level of effort out and the level of effort pass dates it, but strict m
 level of effort it dated, and a link of one it followed whose ends both resolve, now carry the INFO notice
 `loe-separate`; a level of effort it could not date, a WBS summary, and a link with an end that does not resolve keep
 the fatal ALERT. Both engines, paired. No computed value moves: the change sets the severity, context and message of
-alerts already raised, and nothing else. Proposed Class B under PROCEDURE.md §12.1 (what a run says, not what it
-computes), for Dana's decision.
+alerts already raised, and nothing else. Class B under PROCEDURE.md §12.1 (what a run says, not what it
+computes), decided by Dana 22-Dec-2026.
 - The unit suite grew from 1,611 to 1,617 (six strict-mode checks: dated separately with the same dates, network and
   three INFO notices; a missing end, an unrelated dangling link, a WBS exclusion, a duplicate level of effort code and
   a run with no hours pass each still stop); crossval stays at 233 fixtures and 22189 of 22189.
