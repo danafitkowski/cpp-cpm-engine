@@ -200,9 +200,18 @@ have been applied:
 ## SHA-256 Pin
 
 ```
-cpm.py          SHA-256:  084612cd01e0d81cc77709c782a9d12f2e75c8a88442d13cfc2d2a875c17c795
+cpm.py          SHA-256:  0c6011b748a82a8f830ee78fa5e1ef6be883761615b362c79437d633da7814dc
 cpm_minutes.py  SHA-256:  7e0619baa016225adaccd88c25b7e3b7df1ed12e862cf7b3d176249e303af03d
 cpm_hours.py    SHA-256:  05f43718388bc51b7c906bde4c0119c9d57131639c1afa3022a3eadc3624e605
+
+(v2.10.24, 2026-12-22 - cpm.py bumped from 548a6662... (v2.10.23): forensic
+strict mode, paired with the JS engine: once the level of effort pass has
+run, a level of effort it dated, and a link it followed whose ends both
+resolve, carry an INFO notice (loe-separate) in place of the fatal
+task-dropped or dangling-rel alert; an undated exclusion and an unresolved
+link keep the fatal alert; ENGINE_VERSION reads 2.10.24. No computed value
+moves. cpm_hours.py and cpm_minutes.py unchanged. The interim pin 084612cd...
+of 17-Dec-2026 carried this change under ENGINE_VERSION 2.10.23.)
 
 (v2.10.23, 2026-11-28 - cpm.py bumped from 7d16dbae... (v2.10.22):
 ENGINE_VERSION reads 2.10.23, and _level_of_effort_pass reads a network
@@ -999,7 +1008,7 @@ Expected output (Node 18+, Python 3.8+):
 ```
 Python reference: <repo>/python_reference/cpm.py
   bytes: 372947
-  sha-256:  084612cd01e0d81cc77709c782a9d12f2e75c8a88442d13cfc2d2a875c17c795
+  sha-256:  0c6011b748a82a8f830ee78fa5e1ef6be883761615b362c79437d633da7814dc
 --- F1 -- A->B->C linear, no cal ---
   PASS  project_finish_num
   PASS  project_finish

@@ -152,6 +152,25 @@ No audit item changed status. v2.9.52 changes the scheduling arithmetic in two p
 
 Item 6 stands: the probe projects are fitted to the rules they measured, so they are not the held-out capture either.
 
+## Status at v2.10.24 (reviewed 2026-12-22)
+
+v2.10.24 fixes forensic strict mode on a level of effort the engine dates separately. Since v2.10.21 the network
+leaves a level of effort out and the level of effort pass dates it, but strict mode still stopped the run on its
+`task-dropped` ALERT and on each of its links' `dangling-rel`, as if the activity were lost. Once the pass has run, a
+level of effort it dated, and a link of one it followed whose ends both resolve, now carry the INFO notice
+`loe-separate`; a level of effort it could not date, a WBS summary, and a link with an end that does not resolve keep
+the fatal ALERT. Both engines, paired. No computed value moves: the change sets the severity, context and message of
+alerts already raised, and nothing else. Proposed Class B under PROCEDURE.md §12.1 (what a run says, not what it
+computes), for Dana's decision.
+- The unit suite grew from 1,611 to 1,617 (six strict-mode checks: dated separately with the same dates, network and
+  three INFO notices; a missing end, an unrelated dangling link, a WBS exclusion, a duplicate level of effort code and
+  a run with no hours pass each still stop); crossval stays at 233 fixtures and 22189 of 22189.
+- Coverage on the v2.10.24 bytes: 94.44% statements / 83.17% branches / 96.99% functions.
+- The P6 comparison gate, the held-out level of effort test (278 of 278 on status and actual dates, 271 of 271
+  unfinished on all five fields) and every other release gate pass on the new bytes.
+- The change was committed on 17-Dec-2026 (`cb099e1`) under the label 2.10.23, and from 21-Dec-2026 the hosted
+  service's bundled engine carried it under that label; this release gives it its own number.
+
 ## Status at v2.10.23 (reviewed 2026-11-29)
 
 v2.10.23 hands back the level of effort `parseXER` leaves out of the network (`getLevelOfEffort()`), dates a level of
@@ -614,4 +633,4 @@ Item 6 stands: the probe projects are fitted to the rule they measured, so they 
 
 ## Document version
 
-Aligned to `cpm-engine` v2.10.23. Update on every release that closes or opens an audit item.
+Aligned to `cpm-engine` v2.10.24. Update on every release that closes or opens an audit item.

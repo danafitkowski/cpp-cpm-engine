@@ -12,7 +12,7 @@ const E = require('@critical-path-partners/cpm-engine');
 
 | Name                   | Type    | Description                                                              |
 |------------------------|---------|--------------------------------------------------------------------------|
-| `E.ENGINE_VERSION`     | string  | Engine version string. Synchronized with `package.json`. e.g. `'2.10.23'` at the current tag.|
+| `E.ENGINE_VERSION`     | string  | Engine version string. Synchronized with `package.json`. e.g. `'2.10.24'` at the current tag.|
 | `E.EPOCH_YEAR`         | number  | `1900` — the epoch anchor for internal day-offset arithmetic (since v2.10.7; 2020 before). |
 | `E.EPOCH_MONTH`        | number  | `1`.                                                                     |
 | `E.EPOCH_DAY`          | number  | `1`.                                                                     |
@@ -537,7 +537,7 @@ Returns `{ activities, relationships, codes_not_unique }`, fresh objects on ever
 - `relationships`: every TASKPRED row with a level of effort at either end whose other end is a TASK row of the file (a WBS summary or another level of effort included: `computeCPM` names such a link in `links_not_followed`), as `{ from_code, to_code, type, lag_days, lag_hours }`: the lag in hours as the file gives it, in days as `parseXER` converts every lag. A row `parseXER` drops (a non-finite lag) is not among them.
 - `codes_not_unique`: the codes of any level of effort left out because another TASK row of the file carries the same code (a file of several projects). `computeCPM` joins on codes, so its links would bind to the other activity.
 
-Handed in, they move no other activity when `successors_left_out` is handed on with the rest (as `tests/p6-heldout-loe.test.js` hands it). Without it, the links themselves tell `computeCPM` that the work they leave is not open-ended (OC), which can move that work's late dates and float. In the unreleased candidate, a level of effort with both early dates receives an INFO notice (`loe-separate`). Its relationships receive that notice when both endpoints resolve and the pass reports no skipped link for that pair. Undated exclusions and unresolved links retain the fatal `task-dropped` and `dangling-rel` contexts.
+Handed in, they move no other activity when `successors_left_out` is handed on with the rest (as `tests/p6-heldout-loe.test.js` hands it). Without it, the links themselves tell `computeCPM` that the work they leave is not open-ended (OC), which can move that work's late dates and float. Each level of effort handed in raises the `task-dropped` ALERT and each of its links `dangling-rel`, as since v2.9.42. Since v2.10.24, once the level of effort pass has run, a level of effort it gave both early dates carries the INFO notice `loe-separate` in its place, and so does a link of one whose ends both resolve and that the pass did not name in `links_not_followed`. A level of effort it could not date, a WBS summary, and a link with an end that does not resolve keep the ALERT, which forensic strict mode treats as fatal unless overridden.
 
 ### `E.resetMC()`
 

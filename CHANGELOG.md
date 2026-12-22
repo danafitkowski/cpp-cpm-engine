@@ -12,6 +12,40 @@ A stray bridge tag `temp-deploy-bridge-2026-05-11` (unrelated to any CHANGELOG e
 
 ---
 
+## v2.10.24 - 2026-12-22 - Forensic strict mode and a level of effort dated separately
+
+**No computed value moves; what a strict run says, and whether it stops, does (proposed Class B, for Dana's
+decision).** Since v2.10.21 the network leaves a level of effort (`TT_LOE`) out and the level of effort pass dates it
+after the hours pass. Forensic strict mode still treated the `task-dropped` ALERT raised for it, and the
+`dangling-rel` ALERT raised for each of its links, as fatal, so a court-grade run stopped on a level of effort that
+was dated in `result.level_of_effort` as if it had been lost.
+
+- **`computeCPM`** (both engines, paired: the JS engine and the Python reference's `compute_cpm`). Once the level of
+  effort pass has run, a level of effort it gave both early dates, and a link of one whose ends both resolve and that
+  the pass did not name in `links_not_followed`, carry the INFO notice `loe-separate` in place of the ALERT, which is
+  not fatal. A level of effort the pass could not date, a WBS summary, a duplicate level of effort code, a link with an
+  end that does not resolve, and a run where the level of effort pass did not run (no data date, for one) keep the fatal ALERT. The ALERT is raised as
+  before and changed only after the pass, so a caller reading `result.alerts` sees each one once.
+- **Tests.** Six unit checks (1,611 to 1,617): a level of effort dated separately gives the same dates, network and
+  project finish as without strict mode, with three INFO notices; a missing end, an unrelated dangling link, a WBS
+  exclusion, a duplicate level of effort code and a run with no hours pass each still stop with
+  `STRICT_FORENSIC_VIOLATION`.
+- **What did not move.** Every computed field: the change sets the severity, context and message of alerts already
+  raised, and nothing else. Cross-validation 22189 of 22189 across 233 fixtures; the P6 comparison gate and the
+  held-out level of effort test (278 of 278 on status and actual dates, 271 of 271 unfinished on all five fields) pass
+  as on v2.10.23.
+- **Its label before this release.** The change was committed on 17-Dec-2026 (`cb099e1`) with the engine still
+  reading 2.10.23, and from 21-Dec-2026 the hosted service's bundled engine carried it under that label. v2.10.24
+  gives those bytes, with the version bump only, a number of their own.
+- **Disclosures brought up to date.** DAUBERT.md's coverage summary row still gave the v2.10.20 figures (94.12% /
+  83.21% / 96.76%) and its §2.1 named 704 uncovered statements where c8's own counts give 893; both now read the
+  v2.10.24 measurement.
+
+Coverage on the v2.10.24 bytes (2026-12-22, 1,617 tests): 94.44% statements (15,192 / 16,085), 83.17% branches
+(4,300 / 5,170), 96.99% functions (258 / 266). Python reference `cpm.py` pin `0c6011b7...` (372,947 B LF).
+
+---
+
 ## v2.10.23 - 2026-11-29 - The level of effort from an XER, and the links P6 measured on it
 
 **Computed values move (Class A) for the level of effort only: engine math changed in the level of effort pass, and no
