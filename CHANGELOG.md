@@ -14,8 +14,8 @@ A stray bridge tag `temp-deploy-bridge-2026-05-11` (unrelated to any CHANGELOG e
 
 ## v2.10.24 - 2026-12-22 - Forensic strict mode and a level of effort dated separately
 
-**No computed value moves; what a strict run says, and whether it stops, does (proposed Class B, for Dana's
-decision).** Since v2.10.21 the network leaves a level of effort (`TT_LOE`) out and the level of effort pass dates it
+**Engine math is unchanged: no computed value moves. What a strict run says, and whether it stops, does (proposed
+Class B, for Dana's decision).** Since v2.10.21 the network leaves a level of effort (`TT_LOE`) out and the level of effort pass dates it
 after the hours pass. Forensic strict mode still treated the `task-dropped` ALERT raised for it, and the
 `dangling-rel` ALERT raised for each of its links, as fatal, so a court-grade run stopped on a level of effort that
 was dated in `result.level_of_effort` as if it had been lost.
