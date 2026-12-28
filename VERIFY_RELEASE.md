@@ -5,8 +5,8 @@ This document is the **courtroom-exhibit-form** of the engine release verificati
 > **Status:** v2.10.24. **Change class under PROCEDURE.md §12.1: Class B (what a run says moves; no computed value moves), decided by Dana 22-Dec-2026.** Forensic strict mode no longer stops a run on a level of effort the engine dates separately. Since v2.10.21 the network leaves a level of effort out and the level of effort pass dates it after the hours pass; strict mode still treated its `task-dropped` ALERT, and each of its links' `dangling-rel`, as fatal. Now, once the pass has run, a level of effort it gave both early dates, and a link of one it followed whose ends both resolve, carry the INFO notice `loe-separate` in their place. A level of effort the pass could not date, a WBS summary, a duplicate code, a link with an end that does not resolve, and any run where the level of effort pass did not run (no data date, for one) keep the fatal ALERT. Both engines, paired.
 >
 > - **What moved:** the severity, context and message of those alerts, and nothing else. Six new unit checks: a level of effort dated separately gives the same dates, network and finish as without strict mode, with three INFO notices; a missing end, an unrelated dangling link, a WBS exclusion, a duplicate level of effort code and a run with no hours pass each still stop.
-> - **What did not move:** every computed field. Cross-validation 22189 of 22189 across 233 fixtures; the P6 comparison gate and the held-out level of effort test (278 of 278 on status and actual dates, 271 of 271 unfinished on all five fields) pass as on v2.10.23.
-> - **Its label before this release:** the change was committed on 17-Dec-2026 (`cb099e1`) with the engine still reading 2.10.23, and from 21-Dec-2026 the hosted service's bundled engine carried it under that label. v2.10.24 gives those bytes, with the version bump only, a number of their own.
+> - **What did not move:** every computed field. Cross-validation 22189 of 22189 across 233 fixtures; the P6 comparison gate and the held-out level of effort test (278 of 278 on status and actual dates, 271 of 271 unfinished on all five fields) pass, unchanged from v2.10.23.
+> - **Its label before this release:** the change was committed on 17-Dec-2026 (`cb099e1`) before the engine's version moved from v2.10.23 to v2.10.24, and from 21-Dec-2026 the hosted service's bundled engine carried it under the old label. v2.10.24 gives those bytes, with the version bump only, a number of their own.
 >
 > See [CHANGELOG.md](CHANGELOG.md) for the measurements.
 
@@ -29,7 +29,7 @@ What it does **not** prove: that the engine produces correct CPM dates for every
 | Item | Value |
 |---|---|
 | Tag | `v2.10.24` |
-| Commit SHA | the content commit the `v2.10.24` tag names, recorded with the verify run and the Rekor entry in [`release-evidence/v2.10.24/`](release-evidence/v2.10.24/) once the tag is cut |
+| Commit SHA | `36463698a18fe704accac5ed31e98611ce58269d` (the content commit the `v2.10.24` tag names; verify run 51124728570, Rekor logIndex 4614307290, in [`release-evidence/v2.10.24/`](release-evidence/v2.10.24/)) |
 | Release date | 2026-12-22 |
 | Engine source | `cpm-engine.js` |
 | Engine SHA-256 | computed at attestation time; mirrored in the per-release `release-evidence/v<TAG>/cpm-engine.js.sha256` (the top-level `cpm-engine.js.sha256` is **gitignored** per `scripts/attestation.js` — it is a per-machine regenerated artifact, not a committed pin). |

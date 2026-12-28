@@ -1,0 +1,4 @@
+Sigstore transparency-log entry for witness-v2.10.24.json
+logIndex: 4614307290
+log: rekor.sigstore.dev
+verified with: gh attestation verify witness-v2.10.24.json --owner danafitkowski
