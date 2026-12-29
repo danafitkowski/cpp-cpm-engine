@@ -12,6 +12,57 @@ A stray bridge tag `temp-deploy-bridge-2026-05-11` (unrelated to any CHANGELOG e
 
 ---
 
+## v2.10.25 - 2026-12-29 - A calendar P6 cannot bind, and a day's periods in time order
+
+**Computed values move (proposed Class A, for Dana's decision): engine math changed in how the passes read a
+calendar, and values move only on a calendar record P6 cannot bind, on a day that writes its working periods out of
+time order and, in the JS engine, on special workdays handed on in a Set.**
+P6 schedules a record it cannot bind, which the parsers flag `p6_fallback` (its data blank, or corrupt), on its
+internal Standard day, 08:00 to 16:00 with no break. The hours pass already read it so; the day pass read the
+record's own raw data for its shift close and the share of a day worked, or no hours where none was kept. And P6
+works a day's periods by the clock, whatever order the record writes them in, where both passes read them in the
+written order.
+
+- **A record P6 cannot bind** (both engines, paired: `_daySlots`, `_calendarDayClose` and `_calendarDayWorkedShare`
+  through `_p6FallbackSlots`, and the Python reference's `_day_slots`, `_calendar_day_close` and
+  `_calendar_day_worked_share` through `_p6_fallback_slots`). On such a record the day pass now works the Standard day
+  on each day its work days, holidays and special workdays make a working day, as the hours pass does: a Finish On or
+  Before at 16:30 on a working day lies past its 16:00 close, so the activity it holds has a total float of 0, where
+  the day pass gave -1 (FB-1 to FB-4; crossval F238, the raw data kept, and F239, none kept).
+- **A day's periods in time order** (both engines, paired: `_slotsOf` and the Python reference's `_slots_of`, which
+  every reader of the day tables uses, the hours pass included). On a synthetic probe project in P6 Professional
+  23.12 (28-Dec-2026), a five-day calendar whose days are written 13:00-17:00 before 08:00-12:00 works the morning
+  first: a 36-hour task from Monday 12-Jan-2026 08:00 ends Friday 16-Jan at 12:00, as both engines now schedule it.
+  Read in the written order it started at 13:00 and ran to Thursday 22-Jan 17:00 (TO-1 to TO-4; crossval F240, in
+  hours).
+- **The days a calendar lists** (JS engine). Both day-pass resolvers read special workdays handed on in a Set, as the
+  hours pass did; they read a Set as none, so the same day scheduled apart in a Set and in an array (FB-6). Holidays
+  or special workdays handed on as anything but a list of days (a number, a string, a plain object) list no days in
+  either pass (FB-7); a number or a plain object threw before, as the holidays in either pass and as the special
+  workdays in the hours pass. Holidays in a Set read as before (FB-5). `parseXER` hands both on as arrays.
+- **Tests.** Thirteen unit checks (1,617 to 1,630): FB-1 to FB-7, TO-1 to TO-4, and S15-1 and S15-2, which pin a
+  second P6 23.12 probe (28-Dec-2026): under retained logic, work done ahead of an unfinished predecessor holds what
+  follows it to the day after that predecessor finishes, as the engine already scheduled it. Three crossval fixtures
+  (233 to 236; 22189 to 22270 comparisons), each of which also checks the figures it pins in both engines.
+
+**How it was measured.** On the 961 exports on the measuring machine outside its synced folder, none of the 6,211
+calendar rows writes a day's periods out of time order, so the time-order rule moves none of them. The fallback rule
+can move only the records the parsers flag, corrupt ones and ones with blank data; in those exports the corrupt ones
+are one six-day calendar, in 18 files. The JS engine, the Python reference and the CPP skills' Python engine
+agree on 34 hand-made cases and 1,200 random networks (the release review, 28-Dec-2026). Cross-validation: 236
+fixtures, 22270 of 22270. JS unit 1,630 (1,617 before). Coverage was not re-measured for this release: DAUBERT.md
+§2.1 keeps the figures measured on the v2.10.24 bytes.
+
+**Outside this repository.** The CPP skills' Python engine carries both rules, so their data date correction and
+uniform timeline move on the same records.
+
+**Not claimed.** The time-order rule and S15 each rest on one P6 run: a five-day calendar written afternoon first,
+and work done ahead of one unfinished predecessor. The fallback rule brings the day pass to what the hours pass
+already did; no new P6 run was made for it. The Python reference reads a calendar's days with `in`, so a number
+handed on as the holidays still throws there; no fixture hands one on.
+
+---
+
 ## v2.10.24 - 2026-12-22 - Forensic strict mode and a level of effort dated separately
 
 **Engine math is unchanged: no computed value moves. What a strict run says, and whether it stops, does (Class B,

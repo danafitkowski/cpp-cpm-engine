@@ -200,9 +200,24 @@ have been applied:
 ## SHA-256 Pin
 
 ```
-cpm.py          SHA-256:  0c6011b748a82a8f830ee78fa5e1ef6be883761615b362c79437d633da7814dc
+cpm.py          SHA-256:  35b35dbf3fb2f3e080bf0a5e730355a4643676e71bc0cb1a3129e700b200047c
 cpm_minutes.py  SHA-256:  7e0619baa016225adaccd88c25b7e3b7df1ed12e862cf7b3d176249e303af03d
 cpm_hours.py    SHA-256:  05f43718388bc51b7c906bde4c0119c9d57131639c1afa3022a3eadc3624e605
+
+(v2.10.25, 2026-12-29 - cpm.py bumped from 0c6011b7... (v2.10.24): the day
+pass reads a calendar record flagged p6_fallback (its data blank, or
+corrupt: a record P6 cannot bind) as P6's Standard day, 08:00-16:00 on each
+day its work days, holidays and special workdays make a working day
+(_p6_fallback_slots, read by _day_slots, _calendar_day_close and
+_calendar_day_worked_share), paired with the JS engine's _p6FallbackSlots;
+and _slots_of returns a day's periods in time order, as P6 23.12 works
+them, paired with the JS engine's _slotsOf; ENGINE_VERSION reads 2.10.25.
+The harness gains 3 fixtures (F238-F240): 236 fixtures, 22270 of 22270
+executed. The skills' engine also bounds its two day-table caches as least
+recently used, under a lock; this file keeps its plain dict caches
+(_DAY_CLOSE_CACHE, _DAY_SLOT_CACHE), which the harness fills from one
+thread. A cache decides only when a table is built again, so that moves no
+value. cpm_hours.py and cpm_minutes.py unchanged.)
 
 (v2.10.24, 2026-12-22 - cpm.py bumped from 548a6662... (v2.10.23): forensic
 strict mode, paired with the JS engine: once the level of effort pass has
@@ -1007,15 +1022,15 @@ Expected output (Node 18+, Python 3.8+):
 
 ```
 Python reference: <repo>/python_reference/cpm.py
-  bytes: 372947
-  sha-256:  0c6011b748a82a8f830ee78fa5e1ef6be883761615b362c79437d633da7814dc
+  bytes: 374899
+  sha-256:  35b35dbf3fb2f3e080bf0a5e730355a4643676e71bc0cb1a3129e700b200047c
 --- F1 -- A->B->C linear, no cal ---
   PASS  project_finish_num
   PASS  project_finish
   ...
 =========================================
-  Fixtures: 233 passed, 0 failed
-  Checks:   22189 / 22189 comparisons executed (the denominator is checks run, not the full field surface: a guarded field is skipped and not counted when either engine does not emit it, and the free-float guards on ff, ff_working_days, ff_signed and ff_signed_working_days also skip when either side is null)
+  Fixtures: 236 passed, 0 failed
+  Checks:   22270 / 22270 comparisons executed (the denominator is checks run, not the full field surface: a guarded field is skipped and not counted when either engine does not emit it, and the free-float guards on ff, ff_working_days, ff_signed and ff_signed_working_days also skip when either side is null)
 =========================================
 ```
 

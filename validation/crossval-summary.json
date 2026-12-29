@@ -1,17 +1,17 @@
 {
-  "engine_version": "2.10.24",
-  "generated_utc": "2026-11-29T10:51:18.103Z",
+  "engine_version": "2.10.25",
+  "generated_utc": "2026-12-29T07:57:02.063Z",
   "fixtures": {
-    "total": 233,
-    "passed": 233,
+    "total": 236,
+    "passed": 236,
     "failed": 0
   },
   "checks": {
-    "executed": 22189,
+    "executed": 22270,
     "failed": 0,
-    "passed": 22189,
+    "passed": 22270,
     "skipped": 0,
-    "surface": 22189
+    "surface": 22270
   },
   "skips_by_field": {},
   "skips_by_kind": {
@@ -19,15 +19,15 @@
     "mutual": 0
   },
   "checks_by_field": {
-    "project_finish_num": 231,
-    "project_finish": 231,
-    "critical_codes": 231,
-    "topo_order": 231,
-    "alert_count": 231,
-    "alert_severity_counts": 231,
-    "node <id>": 20721,
+    "project_finish_num": 234,
+    "project_finish": 234,
+    "critical_codes": 234,
+    "topo_order": 234,
+    "alert_count": 234,
+    "alert_severity_counts": 234,
+    "node <id>": 20783,
     "threw (both engines)": 2,
-    "hours": 80
+    "hours": 81
   },
   "rows": [
     {
@@ -1890,6 +1890,30 @@
       "id": "F237",
       "name": "F237 - MO: F236 under \"Start Float\" and lags on 24 hours",
       "checks": 157,
+      "fails": 0,
+      "skips": 0,
+      "skips_by_field": {}
+    },
+    {
+      "id": "F238",
+      "name": "F238 - FB: a corrupt calendar record (p6_fallback), its raw data kept, is read as P6's Standard day",
+      "checks": 26,
+      "fails": 0,
+      "skips": 0,
+      "skips_by_field": {}
+    },
+    {
+      "id": "F239",
+      "name": "F239 - FB: F238 with no raw data kept",
+      "checks": 26,
+      "fails": 0,
+      "skips": 0,
+      "skips_by_field": {}
+    },
+    {
+      "id": "F240",
+      "name": "F240 - TO: a day written afternoon first works the morning first, in hours",
+      "checks": 29,
       "fails": 0,
       "skips": 0,
       "skips_by_field": {}

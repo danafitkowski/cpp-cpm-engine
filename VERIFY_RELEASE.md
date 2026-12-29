@@ -1,12 +1,12 @@
-# VERIFY_RELEASE.md — `cpm-engine` v2.10.24 Forensic Verification Packet
+# VERIFY_RELEASE.md — `cpm-engine` v2.10.25 Forensic Verification Packet
 
-This document is the **courtroom-exhibit-form** of the engine release verification chain. Cite **this file**, the **Sigstore-signed witness** attached to the [v2.10.24 release](https://github.com/danafitkowski/cpp-cpm-engine/releases/tag/v2.10.24), and the [DAUBERT.md](DAUBERT.md) disclosure together — that triad is the engine's reliability record under FRE 702 / Daubert Prong 1 (testability).
+This document is the **courtroom-exhibit-form** of the engine release verification chain. Cite **this file**, the **Sigstore-signed witness** attached to the [v2.10.25 release](https://github.com/danafitkowski/cpp-cpm-engine/releases/tag/v2.10.25), and the [DAUBERT.md](DAUBERT.md) disclosure together — that triad is the engine's reliability record under FRE 702 / Daubert Prong 1 (testability).
 
-> **Status:** v2.10.24. **Change class under PROCEDURE.md §12.1: Class B (what a run says moves; no computed value moves), decided by Dana 22-Dec-2026.** Forensic strict mode no longer stops a run on a level of effort the engine dates separately. Since v2.10.21 the network leaves a level of effort out and the level of effort pass dates it after the hours pass; strict mode still treated its `task-dropped` ALERT, and each of its links' `dangling-rel`, as fatal. Now, once the pass has run, a level of effort it gave both early dates, and a link of one it followed whose ends both resolve, carry the INFO notice `loe-separate` in their place. A level of effort the pass could not date, a WBS summary, a duplicate code, a link with an end that does not resolve, and any run where the level of effort pass did not run (no data date, for one) keep the fatal ALERT. Both engines, paired.
+> **Status:** v2.10.25. **Change class under PROCEDURE.md §12.1: proposed Class A (computed values move), on two kinds of calendar record and on special workdays handed to the JS engine in a Set only, for Dana's decision.** The day pass reads a calendar record P6 cannot bind (flagged `p6_fallback`: its data blank, or corrupt) as P6's internal Standard day, 08:00 to 16:00 with no break, as the hours pass already did, and both passes read a day's working periods in time order, as P6 Professional 23.12 works them, whatever order the record writes them in. Both engines, paired. The JS engine's day-pass resolvers also read special workdays handed on in a Set, and holidays or special workdays handed on as a number or a plain object list none, where they could throw.
 >
-> - **What moved:** the severity, context and message of those alerts, and nothing else. Six new unit checks: a level of effort dated separately gives the same dates, network and finish as without strict mode, with three INFO notices; a missing end, an unrelated dangling link, a WBS exclusion, a duplicate level of effort code and a run with no hours pass each still stop.
-> - **What did not move:** every computed field. Cross-validation 22189 of 22189 across 233 fixtures; the P6 comparison gate and the held-out level of effort test (278 of 278 on status and actual dates, 271 of 271 unfinished on all five fields) pass, unchanged from v2.10.23.
-> - **Its label before this release:** the change was committed on 17-Dec-2026 (`cb099e1`) before the engine's version moved from v2.10.23 to v2.10.24, and from 21-Dec-2026 the hosted service's bundled engine carried it under the old label. v2.10.24 gives those bytes, with the version bump only, a number of their own.
+> - **What moved:** on a record P6 cannot bind, the shift close and the share of a day worked that the day pass reads, and with them the dates and float that depend on a time of day (a Finish On or Before at 16:30 lies past the 16:00 close); on a day written out of time order, the order its periods are worked in; in the JS engine's day pass, the special workdays handed on in a Set. Thirteen new unit checks and three crossval fixtures (F238 to F240), each pinning its figures in both engines.
+> - **What did not move:** every other calendar. On the 961 exports on the measuring machine outside its synced folder, none of the 6,211 calendar rows writes a day's periods out of time order. Cross-validation 22270 of 22270 across 236 fixtures; the P6 comparison gate and every other release gate pass on the new bytes.
+> - **Coverage** was not re-measured for this release: the coverage rows below were measured on the v2.10.24 bytes.
 >
 > See [CHANGELOG.md](CHANGELOG.md) for the measurements.
 
@@ -24,20 +24,20 @@ What it does **not** prove: that the engine produces correct CPM dates for every
 
 ---
 
-## Release manifest — v2.10.24
+## Release manifest — v2.10.25
 
 | Item | Value |
 |---|---|
-| Tag | `v2.10.24` |
-| Commit SHA | `36463698a18fe704accac5ed31e98611ce58269d` (the content commit the `v2.10.24` tag names; verify run 51124728570, Rekor logIndex 4614307290, in [`release-evidence/v2.10.24/`](release-evidence/v2.10.24/)) |
-| Release date | 2026-12-22 |
+| Tag | `v2.10.25` |
+| Commit SHA | the content commit the `v2.10.25` tag names, recorded with the verify run and the Rekor entry in [`release-evidence/v2.10.25/`](release-evidence/v2.10.25/) once the tag is cut |
+| Release date | 2026-12-29 |
 | Engine source | `cpm-engine.js` |
 | Engine SHA-256 | computed at attestation time; mirrored in the per-release `release-evidence/v<TAG>/cpm-engine.js.sha256` (the top-level `cpm-engine.js.sha256` is **gitignored** per `scripts/attestation.js` — it is a per-machine regenerated artifact, not a committed pin). |
 | Python reference | `python_reference/cpm.py`, with the hours pass's `python_reference/cpm_minutes.py` and `python_reference/cpm_hours.py` (SHA-256 pinned in `python_reference/README.md` and recorded in the witness) |
 | Python reference SHA-256 | computed at attestation time; mirrored in the per-release `release-evidence/v<TAG>/python_reference-cpm.py.sha256` (the top-level `python_reference/cpm.py.sha256` is **gitignored** for the same reason — generated artifact, not committed pin). |
-| Witness JSON (release asset) | `attestations/latest.json` on [the v2.10.24 release page](https://github.com/danafitkowski/cpp-cpm-engine/releases/tag/v2.10.24) |
-| Unit tests | 1,617 / 1,617 passing |
-| Cross-validation | 22189 of 22189 enumerated comparisons bit-identical across 233 fixtures, 0 deviations, 0 skipped: the harness's `Checks: 22189 / 22189` is the whole enumerated surface (the 100 mutual skips on completed activities through v2.10.0 closed in v2.10.1 when both engines began emitting the signed free-float pair there; see [DAUBERT.md §3.1](DAUBERT.md#31-independent-verification)) |
+| Witness JSON (release asset) | `attestations/latest.json` on [the v2.10.25 release page](https://github.com/danafitkowski/cpp-cpm-engine/releases/tag/v2.10.25) |
+| Unit tests | 1,630 / 1,630 passing |
+| Cross-validation | 22270 of 22270 enumerated comparisons bit-identical across 236 fixtures, 0 deviations, 0 skipped: the harness's `Checks: 22270 / 22270` is the whole enumerated surface (the 100 mutual skips on completed activities through v2.10.0 closed in v2.10.1 when both engines began emitting the signed free-float pair there; see [DAUBERT.md §3.1](DAUBERT.md#31-independent-verification)) |
 | Branch coverage | 83.17% (4,300 / 5,170 branches), measured on the v2.10.24 bytes 2026-12-22; see [DAUBERT.md §2.1](DAUBERT.md#21-test-coverage-v21024-baseline) |
 | Statement coverage | 94.44% (15,192 / 16,085 statements), same §2.1 baseline measurement |
 | Citation regression | PASS |
@@ -55,7 +55,7 @@ This is the cheapest verification step. It does not require the verifier to trus
 # Clone the repository at the tagged commit
 git clone https://github.com/danafitkowski/cpp-cpm-engine
 cd cpp-cpm-engine
-git checkout v2.10.24
+git checkout v2.10.25
 
 # Compute the SHA-256 of the engine source
 shasum -a 256 cpm-engine.js
@@ -82,7 +82,7 @@ This is the cryptographic integrity layer. The verifier confirms that the witnes
 # From the GitHub release page, download attestations/latest.json
 # (it is attached as a release asset, not committed to the repo tree;
 # the asset is named `latest.json`)
-gh release download v2.10.24 \
+gh release download v2.10.25 \
     --repo danafitkowski/cpp-cpm-engine \
     --pattern "latest.json"
 ```
@@ -134,7 +134,7 @@ This is the strongest verification step. The verifier ignores all of the propone
 ```bash
 git clone https://github.com/danafitkowski/cpp-cpm-engine
 cd cpp-cpm-engine
-git checkout v2.10.24
+git checkout v2.10.25
 
 # Optional — install c8 devDep for coverage reporting
 npm install --no-save
@@ -147,16 +147,16 @@ npm run verify
 
 ```
 === cpm-engine verification ===
-package version:  2.10.24
+package version:  2.10.25
 engine.sha256:    <engine_sha from manifest>
 python_ref.sha256: <python_sha from manifest>
 
 [1/3] unit tests
-  1498 passed, 0 failed
+  1630 passed, 0 failed
 
 [2/3] cross-validation
-  Fixtures: 233 passed, 0 failed
-  Checks:   22189 / 22189
+  Fixtures: 236 passed, 0 failed
+  Checks:   22270 / 22270
 
 [3/3] citation regression
   PASS
@@ -166,7 +166,7 @@ Verdict: PASS
 Witness written to: attestations/latest.json
 ```
 
-**What this proves.** The verifier's machine reproduces the same SHA-256 hashes, the same 1,617 / 22189 pass counts, and the same PASS verdict — without any code from the proponent running at verification time other than the source files the verifier just downloaded and hashed.
+**What this proves.** The verifier's machine reproduces the same SHA-256 hashes, the same 1,630 / 22270 pass counts, and the same PASS verdict — without any code from the proponent running at verification time other than the source files the verifier just downloaded and hashed.
 
 **Drift documents itself.** Any mismatch — different SHA, different pass count, different verdict — is itself usable evidence. The verifier can publish a witness from their own machine showing the drift; it is the same JSON shape as the proponent's witness.
 
@@ -178,7 +178,7 @@ Layers 1-3 verify the engine against itself. The next layer — outside the prop
 
 This packet does **not** yet include a third-party reproduction memo from an outside scheduler / programmer / academic. The single biggest credibility step beyond Layers 1-3 is a signed Layer 4 attestation; pursuit of that attestation is on the [DAUBERT.md §10 roadmap](DAUBERT.md#10-roadmap--forward-looking-daubert-hardening).
 
-What an opposing expert can do **today** without waiting for that memo: clone v2.10.24, run `npm run verify`, run the engine against three or four of their own P6 schedule exports, compare outputs to P6 native values field-by-field, and either confirm or document the discrepancy. The engine's source is open and the verification surface is one command.
+What an opposing expert can do **today** without waiting for that memo: clone v2.10.25, run `npm run verify`, run the engine against three or four of their own P6 schedule exports, compare outputs to P6 native values field-by-field, and either confirm or document the discrepancy. The engine's source is open and the verification surface is one command.
 
 ---
 
@@ -195,26 +195,26 @@ What an opposing expert can do **today** without waiting for that memo: clone v2
 ## How to cite this verification packet in an expert report
 
 ```
-Verification chain for cpm-engine v2.10.24:
-  Tag:               v2.10.24
+Verification chain for cpm-engine v2.10.25:
+  Tag:               v2.10.25
   Commit SHA:        <commit_sha>
   Engine SHA-256:    <engine_sha>
   Python ref SHA-256: <python_sha>
   Witness:           attestations/latest.json (Sigstore-signed via GitHub OIDC,
                      recorded on Rekor transparency log)
-  Verification:      `npm run verify` PASS, 1,617 / 1,617 unit tests,
-                     22189 / 22189 crossval checks executed across 233 fixtures
-                     (the whole 22189-comparison enumerated surface; 0 skipped)
+  Verification:      `npm run verify` PASS, 1,630 / 1,630 unit tests,
+                     22270 / 22270 crossval checks executed across 236 fixtures
+                     (the whole 22270-comparison enumerated surface; 0 skipped)
   Coverage:          94.44% stmts / 83.17% branches / 96.99% funcs,
                      measured on the v2.10.24 bytes 2026-12-22
                      (see cpp-cpm-engine/DAUBERT.md §2.1)
   Disclosure:        cpp-cpm-engine/DAUBERT.md
   Reproduction:      `git clone github.com/danafitkowski/cpp-cpm-engine && \
-                      git checkout v2.10.24 && npm run verify`
+                      git checkout v2.10.25 && npm run verify`
 ```
 
 This packet is intended to be attached as an exhibit to an FRCP 26(a)(2)(B) report alongside DAUBERT.md. It is also referenced from the engine's own [Daubert disclosure surface](DAUBERT.md) §3.1 Layer 2.
 
 ---
 
-*Document version: aligned to `cpm-engine` v2.10.24. SHA values populate at tag time from `cpm-engine.js.sha256` and `python_reference/cpm.py.sha256` in the release tree, and from the Sigstore-signed `attestations/latest.json` release asset.*
+*Document version: aligned to `cpm-engine` v2.10.25. SHA values populate at tag time from `cpm-engine.js.sha256` and `python_reference/cpm.py.sha256` in the release tree, and from the Sigstore-signed `attestations/latest.json` release asset.*

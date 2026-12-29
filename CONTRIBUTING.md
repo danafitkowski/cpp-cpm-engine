@@ -6,13 +6,13 @@ Thank you for considering a contribution. The engine is the core of an active fo
 
 ## Quick rules
 
-1. **Every commit must pass 1,617 unit tests, 0 fail.**
+1. **Every commit must pass 1,630 unit tests, 0 fail.**
 
    ```bash
    npm test
    ```
 
-2. **Every commit must pass the cross-validation harness against the Python sibling: 22189 of 22189 defined comparisons executed and bit-identical, 0 failures, across 233 fixtures; 0 comparisons are skipped rather than compared.**
+2. **Every commit must pass the cross-validation harness against the Python sibling: 22270 of 22270 defined comparisons executed and bit-identical, 0 failures, across 236 fixtures; 0 comparisons are skipped rather than compared.**
 
    ```bash
    npm run crossval
@@ -96,8 +96,8 @@ Every output manifest reads `ENGINE_VERSION` and embeds it in the report. A vers
 
 ## Pull-request checklist
 
-- [ ] `npm test` passes (1,617 tests, 0 fail).
-- [ ] `npm run crossval` passes (22189 of 22189 defined comparisons executed and bit-identical, 0 failures, across 233 fixtures; 0 skipped).
+- [ ] `npm test` passes (1,630 tests, 0 fail).
+- [ ] `npm run crossval` passes (22270 of 22270 defined comparisons executed and bit-identical, 0 failures, across 236 fixtures; 0 skipped).
 - [ ] If you added a new citation, the URL is in `docs/citations.md` and the case/RP is real.
 - [ ] If you bumped the engine version, both `cpm-engine.js` and `package.json` are updated.
 - [ ] If you added a new public API, it is documented in `docs/api.md`.

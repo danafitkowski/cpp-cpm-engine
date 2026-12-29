@@ -152,6 +152,20 @@ No audit item changed status. v2.9.52 changes the scheduling arithmetic in two p
 
 Item 6 stands: the probe projects are fitted to the rules they measured, so they are not the held-out capture either.
 
+## Status at v2.10.25 (reviewed 2026-12-29)
+
+v2.10.25 reads a calendar record P6 cannot bind (flagged `p6_fallback`: its data blank, or corrupt) as P6's internal
+Standard day in the day pass, as the hours pass already did, and reads a day's working periods in time order in both
+passes, as P6 Professional 23.12 works them; the JS engine's day-pass resolvers also read special workdays handed on
+in a Set. Both engines, paired. Proposed Class A under PROCEDURE.md §12.1 (computed values move, on those calendars
+and that input only), for Dana's decision.
+- The unit suite grew from 1,617 to 1,630 (FB-1 to FB-7, TO-1 to TO-4, S15-1 and S15-2); crossval grew from 233 to
+  236 fixtures and from 22189 of 22189 to 22270 of 22270 (F238 to F240).
+- On the 961 exports on the measuring machine outside its synced folder, none of the 6,211 calendar rows writes a
+  day's periods out of time order.
+- Coverage was not re-measured on these bytes; DAUBERT.md §2.1 keeps the v2.10.24 measurement.
+- The P6 comparison gate and every other release gate pass on the new bytes.
+
 ## Status at v2.10.24 (reviewed 2026-12-22)
 
 v2.10.24 fixes forensic strict mode on a level of effort the engine dates separately. Since v2.10.21 the network
@@ -633,4 +647,4 @@ Item 6 stands: the probe projects are fitted to the rule they measured, so they 
 
 ## Document version
 
-Aligned to `cpm-engine` v2.10.24. Update on every release that closes or opens an audit item.
+Aligned to `cpm-engine` v2.10.25. Update on every release that closes or opens an audit item.
