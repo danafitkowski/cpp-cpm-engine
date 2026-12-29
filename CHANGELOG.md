@@ -14,7 +14,7 @@ A stray bridge tag `temp-deploy-bridge-2026-05-11` (unrelated to any CHANGELOG e
 
 ## v2.10.25 - 2026-12-29 - A calendar P6 cannot bind, and a day's periods in time order
 
-**Computed values move (proposed Class A, for Dana's decision): engine math changed in how the passes read a
+**Computed values move (Class A, decided by Dana 29-Dec-2026): engine math changed in how the passes read a
 calendar, and values move only on a calendar record P6 cannot bind, on a day that writes its working periods out of
 time order and, in the JS engine, on special workdays handed on in a Set.**
 P6 schedules a record it cannot bind, which the parsers flag `p6_fallback` (its data blank, or corrupt), on its
