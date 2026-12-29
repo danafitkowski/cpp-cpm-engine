@@ -778,6 +778,15 @@ function _roundBackwardToWorkday(num, workDays, holidaysSet, specialSet) {
     return cur;
 }
 
+// The days a calendar lists, its holidays or its special workdays, from any
+// iterable, an array or a Set alike, as _HrWorkCalendar reads them; anything
+// else, a string among them, lists none. Both resolvers below read a Set of
+// special workdays as none until R879 (28-Dec-2026), so it scheduled apart
+// from the same days in an array.
+function _calendarDaysOf(v) {
+    return (v && typeof v !== 'string' && typeof v[Symbol.iterator] === 'function') ? v : [];
+}
+
 function _resolveCalendar(calendarInfo) {
     // v2.1-C2 fast-return: when computeCPM pre-resolves the calMap at the top
     // of its run, every calFor(node) call passes an already-resolved struct.
@@ -795,12 +804,12 @@ function _resolveCalendar(calendarInfo) {
         return { workDays: [1, 2, 3, 4, 5], holidaysSet: null, specialSet: null };
     }
     const wdRaw = calendarInfo.work_days || calendarInfo.workDays;
-    const hl = calendarInfo.holidays || [];
+    const hl = _calendarDaysOf(calendarInfo.holidays);
     // v2.9.42 — forced-ON exception dates. The canonical XER parser emits
     // these as `special_workdays`; accept the camelCase spelling too so
     // callers that hand-build a calendar are not silently ignored.
     const swRaw = calendarInfo.special_workdays || calendarInfo.specialWorkdays || [];
-    const sw = Array.isArray(swRaw) ? swRaw : [];
+    const sw = Array.from(_calendarDaysOf(swRaw));
     // Filter to valid P6 weekday indices (0=Sun, ..., 6=Sat). Drops empty
     // arrays and impossible values like [7] that would cause the
     // addWorkDays/subtractWorkDays loop to never decrement remaining and
@@ -827,10 +836,11 @@ function _preResolveCalendars(calMap, alerts) {
         if (!orig) { out[k] = orig; continue; }
         if (orig._resolved) { out[k] = orig; continue; }  // already resolved (re-entry safety)
         const wdRaw = orig.work_days || orig.workDays;
-        const hl = orig.holidays || [];
+        const hl = _calendarDaysOf(orig.holidays);
         // v2.9.42 — forced-ON exception dates, pre-resolved alongside holidays.
+        // An array or a Set alike (_calendarDaysOf, R879).
         const swRaw = orig.special_workdays || orig.specialWorkdays || [];
-        const sw = Array.isArray(swRaw) ? swRaw : [];
+        const sw = Array.from(_calendarDaysOf(swRaw));
         const wd = (Array.isArray(wdRaw) ? wdRaw : [])
             .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
         // v2.9.12 T2.16 — silent fallback to MonFri was forensically opaque.
@@ -1240,17 +1250,19 @@ function _lagKindBwd(atOpening, lag) {
 // any was kept: the hours pass schedules it so (_HrWorkCalendar), and the day
 // pass's three readers (_daySlots, _calendarDayClose, _calendarDayWorkedShare)
 // now read it so too. They read it by its raw data before, or read no hours
-// where none was kept. Python paired site: _p6_fallback_slots.
+// where none was kept. The days are read as _HrWorkCalendar reads them, an
+// array or a Set of holidays and of special workdays alike (R878 (2)). Python
+// paired site: _p6_fallback_slots.
 const _P6_STANDARD_DAY = [[480, 960]];
 function _p6FallbackSlots(dayNum, calendarInfo) {
     const iso = numToDate(dayNum);
     if (!iso) return null;
     const d = new Date(iso + 'T00:00:00Z');
     if (Number.isNaN(d.getTime())) return null;
-    if ((calendarInfo.holidays || []).indexOf(iso) !== -1) return [];
+    if (new Set(calendarInfo.holidays || []).has(iso)) return [];
     const wd = calendarInfo.work_days;
-    const workDays = (wd && wd.length) ? wd : [1, 2, 3, 4, 5];
-    if ((calendarInfo.special_workdays || []).indexOf(iso) !== -1 || workDays.indexOf(d.getUTCDay()) !== -1) {
+    const workDays = new Set((wd && wd.length) ? wd : [1, 2, 3, 4, 5]);
+    if (new Set(calendarInfo.special_workdays || []).has(iso) || workDays.has(d.getUTCDay())) {
         return _P6_STANDARD_DAY.map((s) => s.slice());
     }
     return [];

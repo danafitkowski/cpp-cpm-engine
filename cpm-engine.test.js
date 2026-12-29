@@ -14753,6 +14753,40 @@ console.log('\n=== Section LF — the level of effort from an XER (v2.10.23) ===
         JSON.stringify(bareKept) === JSON.stringify(AS_BEFORE) &&
         JSON.stringify(bareNone) === JSON.stringify(AS_BEFORE),
         JSON.stringify([bareKept, bareNone]));
+    // R878 (2): holidays handed on as a Set, as _HrWorkCalendar takes them,
+    // read as the same days handed on as an array: Friday 9-Jan off, so A
+    // finishes Tuesday 13-Jan past the constraint. The Standard-day reader
+    // called indexOf on them and threw.
+    const holiday = (days) => Object.assign({}, STD, { p6_fallback: true, holidays: days });
+    const asArray = run(holiday(['2026-01-09']), TIMED);
+    let asSet;
+    try {
+        asSet = run(holiday(new Set(['2026-01-09'])), TIMED);
+    } catch (e) {
+        asSet = 'threw: ' + e.message;
+    }
+    check('FB-5: a holiday handed on in a Set reads as the same holiday handed on in an array',
+        JSON.stringify(asSet) === JSON.stringify(asArray) && asArray.ef === '2026-01-13',
+        JSON.stringify([asSet, asArray]));
+    // R879: special workdays handed on as a Set schedule as the same days
+    // handed on as an array. With Friday 9-Jan off and Saturday 10-Jan worked,
+    // A finishes Monday 12-Jan on the flagged record, its float 0. The day
+    // model read a Set of special workdays as none, so A worked Monday and
+    // Tuesday instead, past the constraint. Flagged and unflagged alike.
+    const special = (flagged, days) => Object.assign({}, STD, { holidays: ['2026-01-09'], special_workdays: days },
+        flagged ? { p6_fallback: true } : {});
+    const tried = (cal) => {
+        try {
+            return run(cal, TIMED);
+        } catch (e) {
+            return 'threw: ' + e.message;
+        }
+    };
+    const pairs = [true, false].map((flagged) => [tried(special(flagged, ['2026-01-10'])),
+        tried(special(flagged, new Set(['2026-01-10'])))]);
+    check('FB-6: a special workday handed on in a Set schedules as the same day handed on in an array',
+        pairs.every(([arr, set]) => JSON.stringify(set) === JSON.stringify(arr)) &&
+        JSON.stringify(pairs[0][0]) === JSON.stringify(AFTER), JSON.stringify(pairs));
 }
 
 // TO (R136 (1), 28-Dec-2026): a day's periods are read in time order, as P6
@@ -14787,6 +14821,49 @@ console.log('\n=== Section LF — the level of effort from an XER (v2.10.23) ===
             ', ZZ-2H1-1228\'s 36-hour task runs Monday 12-Jan 08:00 to Friday 16-Jan 12:00',
             JSON.stringify(a) === '["2026-01-12 08:00","2026-01-16 12:00"]', JSON.stringify(a));
     });
+}
+
+// S15 (R504 (3), R878 (5), 28-Dec-2026): finished work ahead of an unfinished
+// predecessor holds what follows it under retained logic, as P6 23.12
+// schedules it (ZZ-2H5-1228). Excavate, 5 days started Monday 5-Oct-2026, has
+// 2 days left at the data date, Monday 26-Oct; Slab, which follows it, was
+// done 12 to 23-Oct, ahead of it; Masonry follows Slab and starts Wednesday
+// 28-Oct 08:00, the day after Excavate finishes. A, B and C are P6's dates
+// from the run's Status tab; D, E and M are worked by hand on the five-day
+// calendar. Python paired test: _cpp_common
+// tests/test_s15_masonry_waits_r504_2026_12_28.py.
+{
+    console.log('\n=== S15: the masonry waits on the unfinished excavation, as P6 23.12 schedules it ===');
+    const FIVE_DAY = '(0||CalendarData()((0||DaysOfWeek()(' + [1, 2, 3, 4, 5, 6, 7].map((n) => '(0||' + n + '()(' +
+        (n >= 2 && n <= 6 ? '(0||0(s|08:00|f|16:00)())' : '') + '))').join('') +
+        '))(0||VIEW(ShowTotal|Y)())(0||Exceptions()())))';
+    const s15 = (hours) => {
+        const h = (days) => (hours ? { remaining_hours: days * 8, remaining_hours_days: days } : {});
+        return E.computeCPM([
+            Object.assign({ code: 'A', duration_days: 5, actual_start: '2026-10-05 08:00', remaining_duration: 2,
+                clndr_id: 'C' }, h(2)),
+            Object.assign({ code: 'B', duration_days: 10, actual_start: '2026-10-12 08:00',
+                actual_finish: '2026-10-23 16:00', is_complete: true, clndr_id: 'C' }, h(0)),
+            Object.assign({ code: 'C', duration_days: 5, clndr_id: 'C' }, h(5)),
+            Object.assign({ code: 'D', duration_days: 5, clndr_id: 'C' }, h(5)),
+            Object.assign({ code: 'E', duration_days: 20, clndr_id: 'C' }, h(20)),
+            Object.assign({ code: 'M', duration_days: 0, clndr_id: 'C', task_type: 'TT_FinMile' }, h(0))],
+        ['AB', 'BC', 'CD', 'DE', 'EM'].map((p) => ({ from_code: p[0], to_code: p[1], type: 'FS', lag_days: 0 })),
+        { dataDate: '2026-10-26 08:00', scheduleMode: 'retained_logic',
+            calMap: { C: { work_days: [1, 2, 3, 4, 5], holidays: [], special_workdays: [], hours_per_day: 8,
+                raw: FIVE_DAY } } });
+    };
+    const days = s15(false).nodes;
+    const got = {};
+    for (const c of 'ABCDEM') got[c] = [days[c].es_date, days[c].ef_last_worked_date];
+    check('S15-1: each start and finish is P6\'s (A, B, C) or worked by hand (D, E, M); Masonry starts 28-Oct',
+        JSON.stringify(got) === JSON.stringify({ A: ['2026-10-05', '2026-10-27'], B: ['2026-10-12', '2026-10-23'],
+            C: ['2026-10-28', '2026-11-03'], D: ['2026-11-04', '2026-11-10'], E: ['2026-11-11', '2026-12-08'],
+            M: ['2026-12-08', '2026-12-08'] }), JSON.stringify(got));
+    const masonry = s15(true).nodes.C;
+    check('S15-2: with its hours handed on, Masonry starts Wednesday 28-Oct 08:00 and finishes Tuesday 3-Nov 16:00',
+        masonry.early_start_dt === '2026-10-28 08:00' && masonry.early_finish_dt === '2026-11-03 16:00',
+        JSON.stringify([masonry.early_start_dt, masonry.early_finish_dt]));
 }
 
 console.log('\n========================================');

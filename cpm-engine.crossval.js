@@ -316,6 +316,8 @@ const EMIT_JSON = process.argv.includes('--json');
 //   F102, F126, F127, F129 and F131, stopped in v2.10.1, when the Python
 //   reference took the FUTURE_ACTUAL_FINISH and SUB_DAY_LAG_ROUNDED alerts.)
 // opts.note: string — printed under the fixture header for context.
+// opts.expect: { code: { field: value } }: figures both engines must give,
+//   checked on each engine's output beside their agreement (R878 (3)).
 //
 // Round 6 expansion: compareFixture now compares alert_severity_counts
 // (Python vs JS) as well as bare alert_count. Previously only the count was
@@ -495,6 +497,21 @@ function compareFixture(name, payload, opts) {
             a.ff_signed, b.ff_signed, true);
         eqGuarded('node ' + code + '.ff_signed_working_days', 'ff_signed_working_days',
             a.ff_signed_working_days, b.ff_signed_working_days, true);
+    }
+    // opts.expect (R878 (3), 28-Dec-2026): the figures a fixture pins, beside
+    // the two engines' agreement. { code: { field: value } }, each field one
+    // of the node fields both harnesses emit; each engine's output is checked
+    // against them, one check per engine and node, so a fixture whose figures
+    // both engines get wrong together fails here.
+    for (const code of Object.keys(opts.expect || {}).sort()) {
+        const want = opts.expect[code];
+        const fields = (n) => {
+            const out = {};
+            for (const f of Object.keys(want)) out[f] = (n && n[f] !== undefined) ? n[f] : null;
+            return out;
+        };
+        eq('node ' + code + '.expected (python)', fields(py.nodes[code]), want);
+        eq('node ' + code + '.expected (js)', fields(js.nodes[code]), want);
     }
     if (fails === 0) fixturesPassed += 1; else fixturesFailed += 1;
     recordFixture();
@@ -4512,9 +4529,15 @@ const fbNet = (cal) => ({
     relationships: [{ from_code: 'A', to_code: 'M', type: 'FS', lag_days: 0 }],
     data_date: '2026-01-08', cal_map: { C: cal },
 });
+// The figures both pin (R878 (3)): total float 0 and the late finish on
+// Monday 12-Jan, at the Standard day's 16:00 close. They hand on no hours, so
+// the day pass states the late finish as its day; origin/main gives -1 and
+// Friday 9-Jan.
+const FB_EXPECT = { expect: { A: { tf_working_days: 0, lf_last_worked_date: '2026-01-12' } } };
 compareFixture('F238 - FB: a corrupt calendar record (p6_fallback), its raw data kept, is read as P6\'s Standard day',
-    fbNet(Object.assign({}, FB_STD, { raw: FB_RAW, p6_fallback: true })));
-compareFixture('F239 - FB: F238 with no raw data kept', fbNet(Object.assign({}, FB_STD, { p6_fallback: true })));
+    fbNet(Object.assign({}, FB_STD, { raw: FB_RAW, p6_fallback: true })), FB_EXPECT);
+compareFixture('F239 - FB: F238 with no raw data kept', fbNet(Object.assign({}, FB_STD, { p6_fallback: true })),
+    FB_EXPECT);
 
 // TO (R136 (1), 28-Dec-2026): a day's periods are read in time order, as P6
 // 23.12 works them. ZZ-2H1-1228's network: one 36-hour task from Monday
@@ -4531,7 +4554,9 @@ compareFixture('F240 - TO: a day written afternoon first works the morning first
     relationships: [hR('A', 'M')],
     data_date: '2026-01-12 08:00',
     cal_map: { AF: { work_days: [1, 2, 3, 4, 5], hours_per_day: 8, holidays: [], raw: TO_RAW } },
-}, { hours: true });
+}, { hours: true,
+    // The figures it pins (R878 (3)); origin/main starts at 13:00 and finishes Thursday 22-Jan 17:00.
+    expect: { A: { early_start_dt: '2026-01-12 08:00', early_finish_dt: '2026-01-16 12:00' } } });
 
 console.log('  Fixtures: ' + fixturesPassed + ' passed, ' + fixturesFailed + ' failed');
 console.log('  Checks:   ' + (totalChecks - totalFails) + ' / ' + totalChecks +
