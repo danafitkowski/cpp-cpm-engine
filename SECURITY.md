@@ -85,6 +85,8 @@ The Python reference (`python_reference/cpm.py`) is byte-pinned by SHA-256 in `r
 
 The CI workflows (`.github/workflows/verify.yml`, `test.yml`, `crossval.yml`) trigger on `pull_request` (NOT `pull_request_target`). This ensures forked-PR builds run in the fork's context and cannot read the `id-token` OIDC secret that authorizes Sigstore signing — only pushes to `main` and tag pushes produce signed witnesses. A fork's CI cannot forge an attestation.
 
+A fourth workflow, `retry-no-runner.yml`, runs after those three finish. It re-runs jobs that GitHub never gave a machine, and leaves any job that ran and did not pass. It checks out no code, and its token can re-run jobs and read check results only: it cannot write to the repository or sign a witness.
+
 If a future workflow change uses `pull_request_target` on the verify / attest jobs, that is a security finding and should be reported through this channel.
 
 ---

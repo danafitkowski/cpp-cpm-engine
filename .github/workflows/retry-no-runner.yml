@@ -1,0 +1,106 @@
+name: retry-no-runner
+
+# Re-runs a job that failed only because GitHub had no machine to run it on.
+#
+# On 28 December 2026 three macOS jobs were cancelled after 15 minutes with
+# "The job was not acquired by Runner of type hosted even after multiple
+# attempts". No step of them had run, and main read as failing until they were
+# re-run by hand.
+#
+# A run is retried only when every job that did not pass has no runner, has no
+# steps, and carries that message. If any job got a machine and did not pass,
+# or was cancelled by a person, nothing is retried and the run stays red.
+# Jobs that already passed are not run again.
+
+on:
+  workflow_run:
+    workflows: [test, verify, crossval]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run to look at'
+        required: true
+      dry_run:
+        description: 'Say what would be done, and re-run nothing'
+        type: boolean
+        default: true
+
+permissions:
+  actions: write   # to re-run the jobs
+  checks: read     # to read why a job did not run
+
+concurrency:
+  group: retry-no-runner-${{ github.event.workflow_run.id || inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Retry jobs that got no machine
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Re-run while the only fault is a missing machine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          MAX_ATTEMPTS: '10'
+          WAIT_SECONDS: '300'
+        run: |
+          set -euo pipefail
+          shopt -s inherit_errexit
+          case "$RUN_ID" in ''|*[!0-9]*) echo "::error::run_id must be a number"; exit 1 ;; esac
+          NO_MACHINE='The job was not acquired by Runner of type hosted'
+
+          # Reads from GitHub, trying again if a single call fails.
+          read_api() {
+            local n
+            for n in 1 2 3 4; do
+              if gh api --paginate "$@"; then return 0; fi
+              sleep "$((n * 15))"
+            done
+            echo "::error::GitHub did not answer" >&2; return 1
+          }
+
+          # Prints "retry", or the reason to leave the run alone.
+          judge() {
+            local attempt=$1 jobs id name conclusion runner steps notes found=0
+            jobs=$(read_api "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")
+                    | [.id, (.conclusion // "none"), (if (.runner_name // "") == "" then "none" else "had" end), (.steps | length), .name] | @tsv')
+            while IFS=$'\t' read -r id conclusion runner steps name; do
+              [ -n "$id" ] || continue
+              found=1
+              if [ "$runner" != none ] || [ "$steps" != 0 ]; then
+                echo "$name got a machine and ended as $conclusion"; return
+              fi
+              notes=$(read_api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message')
+              case "$notes" in
+                *"$NO_MACHINE"*) ;;
+                *) echo "$name did not run, for another reason"; return ;;
+              esac
+            done <<< "$jobs"
+            if [ "$found" = 1 ]; then echo retry; else echo "no failed job found"; fi
+          }
+
+          while :; do
+            state=$(read_api "repos/$REPO/actions/runs/$RUN_ID" --jq '[.status, (.conclusion // "none"), .run_attempt] | @tsv')
+            IFS=$'\t' read -r status conclusion attempt <<< "$state"
+            if [ "$status" != completed ]; then sleep 60; continue; fi
+            echo "Run $RUN_ID, attempt $attempt: $conclusion"
+            if [ "$conclusion" = success ]; then echo "Passed. Nothing to retry."; exit 0; fi
+            verdict=$(judge "$attempt")
+            if [ "$verdict" != retry ]; then echo "Left as it is: $verdict."; exit 0; fi
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::warning::Still no machine after $attempt attempts. Left as it is."; exit 0
+            fi
+            if [ "$DRY_RUN" = true ]; then echo "Would re-run the jobs that got no machine."; exit 0; fi
+            echo "No machine was free. Trying again in $WAIT_SECONDS seconds."
+            sleep "$WAIT_SECONDS"
+            gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs" --silent
+            sleep 60
+          done
