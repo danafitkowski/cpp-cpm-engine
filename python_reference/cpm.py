@@ -1357,7 +1357,14 @@ _DAY_SLOT_CACHE = {}
 
 def _slots_of(seg):
     """Working slots (start, finish) in minutes of the day in one clndr_data
-    segment, read by the same grammar as _slot_close_of."""
+    segment, read by the same grammar as _slot_close_of, in time order:
+    P6 23.12 works a day's periods by the clock whatever order the raw data
+    writes them in. A day written 13:00-17:00 before 08:00-12:00 works the
+    morning first, so 36 hours from Monday 12-Jan-2026 end Friday 16-Jan at
+    12:00 (ZZ-2H1-1228, 28-Dec-2026; R136 (1)); read in the written order
+    they ran to Thursday 22-Jan. Every reader of _day_slot_tables reads this
+    order: the hours pass, the day pass and the breakdown. JS paired site:
+    _slotsOf."""
     out = []
     for m in _CSTR_SLOT_RE.finditer(seg):
         if m.group(1) is not None:
@@ -1368,7 +1375,7 @@ def _slots_of(seg):
             f = 1440
         if f > s:
             out.append((s, f))
-    return out
+    return sorted(out)
 
 
 def _day_slot_tables(raw):

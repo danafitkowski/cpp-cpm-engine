@@ -14755,6 +14755,40 @@ console.log('\n=== Section LF — the level of effort from an XER (v2.10.23) ===
         JSON.stringify([bareKept, bareNone]));
 }
 
+// TO (R136 (1), 28-Dec-2026): a day's periods are read in time order, as P6
+// 23.12 works them. On ZZ-2H1-1228 (data date Monday 12-Jan-2026) a 36-hour
+// task on Monday to Friday written 13:00-17:00 before 08:00-12:00 finishes
+// Friday 16-Jan, as on the same periods written morning first. The engine read
+// them in the written order (_slotsOf), so its hours pass started the day at
+// 13:00 and ran the 36 hours to Thursday 22-Jan 17:00. Python paired tests:
+// _cpp_common tests/test_day_periods_in_time_order_r136_2026_12_28.py.
+{
+    console.log('\n=== TO: a day\'s periods are read in time order, as P6 23.12 works them ===');
+    const week = (periods) => '(0||CalendarData()((0||DaysOfWeek()(' +
+        [1, 2, 3, 4, 5, 6, 7].map((n) => '(0||' + n + '()(' + (n >= 2 && n <= 6 ? periods : '') + '))').join('') +
+        '))(0||VIEW(ShowTotal|Y)())(0||Exceptions()())))';
+    const WRITTEN = [['afternoon first', week('(0||0(s|13:00|f|17:00)())(0||1(s|08:00|f|12:00)())')],
+        ['morning first', week('(0||0(s|08:00|f|12:00)())(0||1(s|13:00|f|17:00)())')]];
+    WRITTEN.forEach(([how, raw], i) => {
+        const info = { work_days: [1, 2, 3, 4, 5], holidays: [], hours_per_day: 8, raw };
+        const cal = new E._HrWorkCalendar(info);
+        const monday = E._hrParseInstant('2026-01-12 00:00');
+        const got = [E._hrFormatInstant(cal.nextWork(monday)), E._hrFormatInstant(cal.add(monday, 36 * 60))];
+        check('TO-' + (i + 1) + ': written ' + how +
+            ', work starts Monday 12-Jan 08:00 and 36 hours end Friday 16-Jan 12:00',
+            JSON.stringify(got) === '["2026-01-12 08:00","2026-01-16 12:00"]', JSON.stringify(got));
+        const r = E.computeCPM(
+            [{ code: 'A', duration_days: 4.5, remaining_hours: 36, remaining_hours_days: 4.5, clndr_id: 'C' },
+                { code: 'M', duration_days: 0, clndr_id: 'C', task_type: 'TT_FinMile' }],
+            [{ from_code: 'A', to_code: 'M', type: 'FS', lag_days: 0, lag_hours: 0 }],
+            { dataDate: '2026-01-12 08:00', calMap: { C: info } });
+        const a = [r.nodes.A.early_start_dt, r.nodes.A.early_finish_dt];
+        check('TO-' + (i + 3) + ': written ' + how +
+            ', ZZ-2H1-1228\'s 36-hour task runs Monday 12-Jan 08:00 to Friday 16-Jan 12:00',
+            JSON.stringify(a) === '["2026-01-12 08:00","2026-01-16 12:00"]', JSON.stringify(a));
+    });
+}
+
 console.log('\n========================================');
 console.log('  ' + pass + ' passed, ' + fail + ' failed');
 console.log('========================================\n');

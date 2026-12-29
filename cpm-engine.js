@@ -1559,7 +1559,13 @@ function _calendarDayClose(dayNum, calendarInfo) {
 }
 
 // Working slots [start, finish] in minutes of the day in one clndr_data
-// segment, read by the same grammar as _slotCloseOf.
+// segment, read by the same grammar as _slotCloseOf, in time order: P6 23.12
+// works a day's periods by the clock whatever order the raw data writes them
+// in. A day written 13:00-17:00 before 08:00-12:00 works the morning first,
+// so 36 hours from Monday 12-Jan-2026 end Friday 16-Jan at 12:00
+// (ZZ-2H1-1228, 28-Dec-2026; R136 (1)); read in the written order they ran to
+// Thursday 22-Jan. Every reader of _daySlotTables reads this order. Python
+// paired site: _slots_of.
 const _DAY_SLOT_CACHE = new Map();
 function _slotsOf(seg) {
     const out = [];
@@ -1576,7 +1582,7 @@ function _slotsOf(seg) {
         if (f === 0) f = 1440;
         if (f > s) out.push([s, f]);
     }
-    return out;
+    return out.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
 }
 
 // { week: [slots per jsDow], exc: { 'YYYY-MM-DD': slots } }, or null when the

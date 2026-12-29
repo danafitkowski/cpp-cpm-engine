@@ -4516,6 +4516,23 @@ compareFixture('F238 - FB: a corrupt calendar record (p6_fallback), its raw data
     fbNet(Object.assign({}, FB_STD, { raw: FB_RAW, p6_fallback: true })));
 compareFixture('F239 - FB: F238 with no raw data kept', fbNet(Object.assign({}, FB_STD, { p6_fallback: true })));
 
+// TO (R136 (1), 28-Dec-2026): a day's periods are read in time order, as P6
+// 23.12 works them. ZZ-2H1-1228's network: one 36-hour task from Monday
+// 12-Jan-2026 08:00 and a finish milestone, on Monday to Friday written
+// 13:00-17:00 before 08:00-12:00. Both engines work the morning first, so the
+// task runs to Friday 16-Jan 12:00, as P6 scheduled it; read in the written
+// order it ran to Thursday 22-Jan 17:00.
+const TO_RAW = '(0||CalendarData()((0||DaysOfWeek()(' + [1, 2, 3, 4, 5, 6, 7].map((n) => '(0||' + n + '()(' +
+    (n >= 2 && n <= 6 ? '(0||0(s|13:00|f|17:00)())(0||1(s|08:00|f|12:00)())' : '') + '))').join('') +
+    '))(0||VIEW(ShowTotal|Y)())(0||Exceptions()())))';
+compareFixture('F240 - TO: a day written afternoon first works the morning first, in hours', {
+    activities: [hA('A', 36, { clndr_id: 'AF' }),
+        { code: 'M', duration_days: 0, clndr_id: 'AF', task_type: 'TT_FinMile' }],
+    relationships: [hR('A', 'M')],
+    data_date: '2026-01-12 08:00',
+    cal_map: { AF: { work_days: [1, 2, 3, 4, 5], hours_per_day: 8, holidays: [], raw: TO_RAW } },
+}, { hours: true });
+
 console.log('  Fixtures: ' + fixturesPassed + ' passed, ' + fixturesFailed + ' failed');
 console.log('  Checks:   ' + (totalChecks - totalFails) + ' / ' + totalChecks +
     ' comparisons executed (the denominator is checks run, not the full field surface:' +
