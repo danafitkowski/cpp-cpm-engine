@@ -4490,6 +4490,32 @@ compareFixture('F237 - MO: F236 under "Start Float" and lags on 24 hours', {
     project_calendar: 'D24', relationship_lag_calendar: 'rcal_24Hour', float_type: 'FT_Start',
 }, { hours: true });
 
+// FB (FX2H's concern 2, 28-Dec-2026): the day pass reads a calendar record P6
+// cannot bind (cpm D7, flagged p6_fallback) as the hours pass reads it, P6's
+// Standard day, 08:00-16:00 on each day its work_days, holidays and
+// special_workdays make a working day. A runs 3 working days from Thursday
+// 8-Jan-2026 and carries a Finish On or Before at Monday 12-Jan 16:30, past
+// the Standard day's 16:00 close, so its late finish is Monday's close and its
+// total float 0 in both engines; read by the raw data's 17:00 close it was -1.
+// F238 keeps the record's raw data (08:00-12:00 and 13:00-17:00, as
+// xer_parser keeps a corrupt record's); F239 keeps none, as parseXER and
+// decodeClndrData keep none.
+const FB_PERIODS = '((0||0(f|12:00|s|08:00)())(0||1(f|17:00|s|13:00)()))';
+const FB_RAW = '(0||CalendarData()((0||DaysOfWeek()((0||1()())' +
+    [2, 3, 4, 5, 6].map((d) => '(0||' + d + '()' + FB_PERIODS + ')').join('') +
+    '(0||7()()))(0||VIEW(ShowTotal|Y)())(0||Exceptions()())))';
+const FB_STD = { work_days: [1, 2, 3, 4, 5], holidays: [], special_workdays: [], hours_per_day: 8 };
+const fbNet = (cal) => ({
+    activities: [{ code: 'A', duration_days: 3, clndr_id: 'C',
+        constraint: { type: 'FNLT', date: '2026-01-12', time_minutes: 990 } },
+    { code: 'M', duration_days: 0, clndr_id: 'C', task_type: 'TT_FinMile' }],
+    relationships: [{ from_code: 'A', to_code: 'M', type: 'FS', lag_days: 0 }],
+    data_date: '2026-01-08', cal_map: { C: cal },
+});
+compareFixture('F238 - FB: a corrupt calendar record (p6_fallback), its raw data kept, is read as P6\'s Standard day',
+    fbNet(Object.assign({}, FB_STD, { raw: FB_RAW, p6_fallback: true })));
+compareFixture('F239 - FB: F238 with no raw data kept', fbNet(Object.assign({}, FB_STD, { p6_fallback: true })));
+
 console.log('  Fixtures: ' + fixturesPassed + ' passed, ' + fixturesFailed + ' failed');
 console.log('  Checks:   ' + (totalChecks - totalFails) + ' / ' + totalChecks +
     ' comparisons executed (the denominator is checks run, not the full field surface:' +

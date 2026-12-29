@@ -1148,12 +1148,43 @@ def _lag_kind_bwd(at_opening, lag):
     return at_opening
 
 
+# FX2H's concern 2 (28-Dec-2026): a calendar record P6 cannot bind (cpm D7),
+# which the parsers flag p6_fallback, works P6's internal Standard day, 08:00
+# to 16:00 with no break, on each day its work_days, holidays and
+# special_workdays make a working day, whatever its raw data says and whether
+# any was kept: the hours pass schedules it so (cpm_minutes.WorkCalendar), and
+# the day pass's three readers (_day_slots, _calendar_day_close,
+# _calendar_day_worked_share) now read it so too. They read it by its raw data
+# before, or read no hours where none was kept. JS paired site:
+# _p6FallbackSlots.
+_P6_STANDARD_DAY = ((480, 960),)
+
+
+def _p6_fallback_slots(day_num, calendar_info):
+    """Working slots (start, finish) in minutes of `day_num` on a record
+    flagged p6_fallback, as the hours pass reads them: P6's Standard day on a
+    working day, [] on any other, None when `day_num` is no date."""
+    d = _date_from_num(day_num)
+    if d is None:
+        return None
+    iso = d.isoformat()
+    if iso in (calendar_info.get('holidays') or ()):
+        return []
+    work_days = calendar_info.get('work_days') or (1, 2, 3, 4, 5)
+    if iso in (calendar_info.get('special_workdays') or ()) or (d.weekday() + 1) % 7 in work_days:
+        return list(_P6_STANDARD_DAY)
+    return []
+
+
 def _day_slots(day_num, calendar_info):
     """Working slots (start, finish) in minutes of `day_num` on
     `calendar_info`: None when the calendar carries no hour detail, [] on a
-    day it does not work."""
+    day it does not work. A record flagged p6_fallback works P6's Standard
+    day (_p6_fallback_slots)."""
     if not calendar_info or not isinstance(calendar_info, dict):
         return None
+    if calendar_info.get('p6_fallback'):
+        return _p6_fallback_slots(day_num, calendar_info)
     raw = calendar_info.get('raw')
     if not raw or '(' not in str(raw):
         return None
@@ -1298,9 +1329,14 @@ def _day_close_tables(raw):
 
 def _calendar_day_close(day_num, calendar_info):
     """Minute of day at which `calendar_info` stops working on the day
-    `day_num`, or None when the calendar carries no hour detail for it."""
+    `day_num`, or None when the calendar carries no hour detail for it. A
+    record flagged p6_fallback closes at 16:00 on a day it works
+    (_p6_fallback_slots)."""
     if not calendar_info or not isinstance(calendar_info, dict):
         return None
+    if calendar_info.get('p6_fallback'):
+        slots = _p6_fallback_slots(day_num, calendar_info)
+        return max(f for _, f in slots) if slots else None
     raw = calendar_info.get('raw')
     if not raw or '(' not in str(raw):
         return None
@@ -1367,20 +1403,9 @@ def _day_slot_tables(raw):
 def _calendar_day_worked_share(day_num, tod, calendar_info):
     """Share of the working time of `day_num` on `calendar_info` that lies
     before minute-of-day `tod`, or None when the calendar carries no hour
-    detail for that day."""
-    if not calendar_info or not isinstance(calendar_info, dict):
-        return None
-    raw = calendar_info.get('raw')
-    if not raw or '(' not in str(raw):
-        return None
-    week, exc = _day_slot_tables(str(raw))
-    if week is None:
-        return None
-    d = _date_from_num(day_num)
-    if d is None:
-        return None
-    iso = d.isoformat()
-    slots = exc[iso] if iso in exc else week[(d.weekday() + 1) % 7]
+    detail for that day. The day's slots are read as _day_slots reads them,
+    so a record flagged p6_fallback shares out P6's Standard day."""
+    slots = _day_slots(day_num, calendar_info)
     if not slots:
         return None
     total = sum(f - s for s, f in slots)

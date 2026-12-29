@@ -14702,6 +14702,59 @@ console.log('\n=== Section LF — the level of effort from an XER (v2.10.23) ===
     E.resetMC();
 }
 
+// FB (FX2H's concern 2, 28-Dec-2026): the day pass reads a calendar record P6
+// cannot bind (cpm D7, flagged p6_fallback) as the hours pass reads it, P6's
+// Standard day, 08:00-16:00, on each day its work_days, holidays and
+// special_workdays make a working day. A runs 3 working days from Thursday
+// 8-Jan-2026 (early finish the close of Monday 12-Jan) and carries a Finish On
+// or Before at Monday 12-Jan 16:30, on a flagged record whose raw data says
+// 08:00-12:00 and 13:00-17:00. Read by its raw data the day closed at 17:00, so
+// 16:30 lay inside Monday: late finish Friday 9-Jan, total float -1. With no raw
+// data, as parseXER and decodeClndrData keep none, it read no hours: the same
+// -1 and a WARN. On the Standard day 16:30 is past Monday's 16:00 close: late
+// finish Monday 12-Jan, late start Thursday 8-Jan, total float 0, no WARN.
+// Python paired tests: _cpp_common tests/test_day_pass_p6_fallback_2026_12_28.py.
+{
+    console.log('\n=== FB: the day pass reads a P6 fallback calendar as P6\'s Standard day ===');
+    const PERIODS = '((0||0(f|12:00|s|08:00)())(0||1(f|17:00|s|13:00)()))';
+    const RAW = '(0||CalendarData()((0||DaysOfWeek()((0||1()())' +
+        [2, 3, 4, 5, 6].map((d) => '(0||' + d + '()' + PERIODS + ')').join('') +
+        '(0||7()()))(0||VIEW(ShowTotal|Y)())(0||Exceptions()())))';
+    const STD = { work_days: [1, 2, 3, 4, 5], holidays: [], special_workdays: [], hours_per_day: 8 };
+    const TIMED = { type: 'FNLT', date: '2026-01-12', time_minutes: 990 };
+    const BARE = { type: 'FNLT', date: '2026-01-12' };
+    const run = (cal, constraint) => {
+        const r = E.computeCPM(
+            [{ code: 'A', duration_days: 3, clndr_id: 'C', constraint },
+                { code: 'M', duration_days: 0, clndr_id: 'C', task_type: 'TT_FinMile' }],
+            [{ from_code: 'A', to_code: 'M', type: 'FS', lag_days: 0 }],
+            { dataDate: '2026-01-08', calMap: { C: cal }, projectCalendar: 'C' });
+        const a = r.nodes.A;
+        return { es: a.es_date, ef: a.ef_last_worked_date, ls: a.ls_date, lf: a.lf_last_worked_date,
+            tf: a.tf_working_days, alerts: r.alerts.map((x) => x.severity).sort().join(',') };
+    };
+    // On the Standard day the constraint is met: no WARN and no ALERT. Read as
+    // before, A's early finish runs past it: the ALERT that says so, no WARN.
+    const AFTER = { es: '2026-01-08', ef: '2026-01-12', ls: '2026-01-08', lf: '2026-01-12', tf: 0, alerts: '' };
+    const AS_BEFORE = { es: '2026-01-08', ef: '2026-01-12', ls: '2026-01-07', lf: '2026-01-09', tf: -1,
+        alerts: 'ALERT' };
+    const kept = run(Object.assign({}, STD, { raw: RAW, p6_fallback: true }), TIMED);
+    check('FB-1: a flagged record with its raw data kept: 16:30 is past the Standard day\'s 16:00 close, total float 0',
+        JSON.stringify(kept) === JSON.stringify(AFTER), JSON.stringify(kept));
+    const none = run(Object.assign({}, STD, { p6_fallback: true }), TIMED);
+    check('FB-2: a flagged record with no raw data reads the same Standard day, with no WARN',
+        JSON.stringify(none) === JSON.stringify(AFTER), JSON.stringify(none));
+    const unflagged = run(Object.assign({}, STD, { raw: RAW }), TIMED);
+    check('FB-3: the same raw data unflagged keeps its 17:00 close: 16:30 lies inside Monday, total float -1',
+        JSON.stringify(unflagged) === JSON.stringify(AS_BEFORE), JSON.stringify(unflagged));
+    const bareKept = run(Object.assign({}, STD, { raw: RAW, p6_fallback: true }), BARE);
+    const bareNone = run(Object.assign({}, STD, { p6_fallback: true }), BARE);
+    check('FB-4: a flagged record with a bare-date constraint reads as before, raw data kept or none',
+        JSON.stringify(bareKept) === JSON.stringify(AS_BEFORE) &&
+        JSON.stringify(bareNone) === JSON.stringify(AS_BEFORE),
+        JSON.stringify([bareKept, bareNone]));
+}
+
 console.log('\n========================================');
 console.log('  ' + pass + ' passed, ' + fail + ' failed');
 console.log('========================================\n');

@@ -873,6 +873,10 @@ function _preResolveCalendars(calMap, alerts) {
             // read for that and nothing else; the day model above is still
             // what every walk uses.
             raw: orig.raw,
+            // A record P6 cannot bind (cpm D7) is read by its flag, not its
+            // raw data: the day pass's readers work P6's Standard day on it,
+            // as the hours pass does (FX2H's concern 2, 28-Dec-2026).
+            p6_fallback: orig.p6_fallback,
         };
     }
     return out;
@@ -1229,10 +1233,35 @@ function _lagKindBwd(atOpening, lag) {
     return atOpening;
 }
 
+// FX2H's concern 2 (28-Dec-2026): a calendar record P6 cannot bind (cpm D7),
+// which the parsers flag p6_fallback, works P6's internal Standard day, 08:00
+// to 16:00 with no break, on each day its work_days, holidays and
+// special_workdays make a working day, whatever its raw data says and whether
+// any was kept: the hours pass schedules it so (_HrWorkCalendar), and the day
+// pass's three readers (_daySlots, _calendarDayClose, _calendarDayWorkedShare)
+// now read it so too. They read it by its raw data before, or read no hours
+// where none was kept. Python paired site: _p6_fallback_slots.
+const _P6_STANDARD_DAY = [[480, 960]];
+function _p6FallbackSlots(dayNum, calendarInfo) {
+    const iso = numToDate(dayNum);
+    if (!iso) return null;
+    const d = new Date(iso + 'T00:00:00Z');
+    if (Number.isNaN(d.getTime())) return null;
+    if ((calendarInfo.holidays || []).indexOf(iso) !== -1) return [];
+    const wd = calendarInfo.work_days;
+    const workDays = (wd && wd.length) ? wd : [1, 2, 3, 4, 5];
+    if ((calendarInfo.special_workdays || []).indexOf(iso) !== -1 || workDays.indexOf(d.getUTCDay()) !== -1) {
+        return _P6_STANDARD_DAY.map((s) => s.slice());
+    }
+    return [];
+}
+
 // Working slots [start, finish] in minutes of `dayNum` on `calendarInfo`:
 // null when the calendar carries no hour detail, [] on a day it does not work.
+// A record flagged p6_fallback works P6's Standard day (_p6FallbackSlots).
 function _daySlots(dayNum, calendarInfo) {
     if (!calendarInfo || typeof calendarInfo !== 'object') return null;
+    if (calendarInfo.p6_fallback) return _p6FallbackSlots(dayNum, calendarInfo);
     const raw = calendarInfo.raw;
     if (!raw || String(raw).indexOf('(') === -1) return null;
     const tables = _daySlotTables(String(raw));
@@ -1509,9 +1538,14 @@ function _dayCloseTables(raw) {
 }
 
 // Minute of day at which `calendarInfo` stops working on the day `dayNum`, or
-// null when the calendar carries no hour detail for it.
+// null when the calendar carries no hour detail for it. A record flagged
+// p6_fallback closes at 16:00 on a day it works (_p6FallbackSlots).
 function _calendarDayClose(dayNum, calendarInfo) {
     if (!calendarInfo || typeof calendarInfo !== 'object') return null;
+    if (calendarInfo.p6_fallback) {
+        const slots = _p6FallbackSlots(dayNum, calendarInfo);
+        return (slots && slots.length) ? Math.max(...slots.map((s) => s[1])) : null;
+    }
     const raw = calendarInfo.raw;
     if (!raw || String(raw).indexOf('(') === -1) return null;
     const tables = _dayCloseTables(String(raw));
@@ -1575,23 +1609,11 @@ function _daySlotTables(raw) {
 
 // Share of the working time of `dayNum` on `calendarInfo` that lies before
 // minute-of-day `tod`, or null when the calendar carries no hour detail for
-// that day. Python paired site: _calendar_day_worked_share.
+// that day. The day's slots are read as _daySlots reads them, so a record
+// flagged p6_fallback shares out P6's Standard day. Python paired site:
+// _calendar_day_worked_share.
 function _calendarDayWorkedShare(dayNum, tod, calendarInfo) {
-    if (!calendarInfo || typeof calendarInfo !== 'object') return null;
-    const raw = calendarInfo.raw;
-    if (!raw || String(raw).indexOf('(') === -1) return null;
-    const tables = _daySlotTables(String(raw));
-    if (!tables) return null;
-    const iso = numToDate(dayNum);
-    if (!iso) return null;
-    let slots;
-    if (Object.prototype.hasOwnProperty.call(tables.exc, iso)) {
-        slots = tables.exc[iso];
-    } else {
-        const d = new Date(iso + 'T00:00:00Z');
-        if (Number.isNaN(d.getTime())) return null;
-        slots = tables.week[d.getUTCDay()];
-    }
+    const slots = _daySlots(dayNum, calendarInfo);
     if (!slots || !slots.length) return null;
     let total = 0;
     let before = 0;
