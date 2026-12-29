@@ -1259,10 +1259,10 @@ function _p6FallbackSlots(dayNum, calendarInfo) {
     if (!iso) return null;
     const d = new Date(iso + 'T00:00:00Z');
     if (Number.isNaN(d.getTime())) return null;
-    if (new Set(calendarInfo.holidays || []).has(iso)) return [];
+    if (new Set(_calendarDaysOf(calendarInfo.holidays)).has(iso)) return [];
     const wd = calendarInfo.work_days;
     const workDays = new Set((wd && wd.length) ? wd : [1, 2, 3, 4, 5]);
-    if (new Set(calendarInfo.special_workdays || []).has(iso) || workDays.has(d.getUTCDay())) {
+    if (new Set(_calendarDaysOf(calendarInfo.special_workdays)).has(iso) || workDays.has(d.getUTCDay())) {
         return _P6_STANDARD_DAY.map((s) => s.slice());
     }
     return [];
@@ -2323,8 +2323,10 @@ function _HrWorkCalendar(info) {
             this.exc = t.exc;
         }
     }
-    this.holidays = new Set(info.holidays || []);
-    this.special = new Set(info.special_workdays || []);
+    // Any list of days, an array or a Set; a number or a plain object lists
+    // none, as in the day pass (_calendarDaysOf, R883 (2)).
+    this.holidays = new Set(_calendarDaysOf(info.holidays));
+    this.special = new Set(_calendarDaysOf(info.special_workdays));
     const wd = info.work_days;
     this.workDays = new Set((wd && wd.length) ? wd : [1, 2, 3, 4, 5]);
     this.dflt = info.p6_fallback ? [[480, 960]] : _hrDefaultSlots(info.hours_per_day);

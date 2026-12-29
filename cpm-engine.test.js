@@ -14787,6 +14787,23 @@ console.log('\n=== Section LF — the level of effort from an XER (v2.10.23) ===
     check('FB-6: a special workday handed on in a Set schedules as the same day handed on in an array',
         pairs.every(([arr, set]) => JSON.stringify(set) === JSON.stringify(arr)) &&
         JSON.stringify(pairs[0][0]) === JSON.stringify(AFTER), JSON.stringify(pairs));
+    // R883 (2): holidays given as a number and special workdays as a plain
+    // object list no days, in the hours pass as in the day pass: A's 24 hours
+    // from Thursday 8-Jan run as on a calendar listing none, flagged or not.
+    // The hours pass's calendar called new Set(5) and threw.
+    const listed = (flagged, holidays, specials) => {
+        try {
+            const r = E.computeCPM([{ code: 'A', duration_days: 3, clndr_id: 'C', remaining_hours: 24,
+                remaining_hours_days: 3 }], [], { dataDate: '2026-01-08', calMap: { C: Object.assign({}, STD,
+                { holidays: holidays, special_workdays: specials }, flagged ? { p6_fallback: true } : {}) } });
+            return [r.nodes.A.ef_date, r.nodes.A.early_finish_dt];
+        } catch (e) {
+            return 'threw: ' + e.message;
+        }
+    };
+    const odd = [true, false].map((flagged) => [listed(flagged, [], []), listed(flagged, 5, {})]);
+    check('FB-7: holidays given as 5 and special workdays as {} list no days, in the hours pass as in the day pass',
+        odd.every(([none, oddly]) => JSON.stringify(oddly) === JSON.stringify(none)), JSON.stringify(odd));
 }
 
 // TO (R136 (1), 28-Dec-2026): a day's periods are read in time order, as P6
