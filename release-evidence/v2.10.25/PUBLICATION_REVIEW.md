@@ -17,8 +17,8 @@ the three new fixtures in `cpm-engine.crossval.js` use made-up activity codes an
 two P6 runs they cite are synthetic probe projects. The Larchmere cases are CPP's fictional demonstration project.
 `tests/no-client-names.test.js` passed on the release branch.
 
-**Reviewer:** _to be filled by the person who reads every file above_
+**Reviewer:** Dana Fitkowski (reviewed every file above himself)
 
-**Date:** _to be filled_
+**Date:** 2026-12-29
 
-**Confirmed safe to publish (no client, employer or engagement name or data):** _yes / no_
+**Confirmed safe to publish (no client, employer or engagement name or data):** yes
